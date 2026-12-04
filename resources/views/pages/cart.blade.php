@@ -34,7 +34,9 @@
                                 @forelse($cartItems as $item)
                                     @php
                                         $product = $item->product;
-                                        $price = $item->custom_price ?? $product->price;
+                                        $price = $item->custom_price !== null
+                                            ? (float) $item->custom_price
+                                            : \App\Services\CartService::addVat((float) ($product->price ?? 0));
                                         $total = $price * $item->quantity;
                                         $custom = $item->custom_attributes;
                                     @endphp
@@ -240,7 +242,7 @@
                         <td><span id="priority_fee">£ {{ number_format($priorityFee, 2) }}</span></td>
                     </tr>
                     <tr>
-                        <td>VAT ({{ $vatPercent }}%)</td>
+                        <td>Includes VAT ({{ $vatPercent }}%)</td>
                         <td><span id="vat_amount">£ {{ number_format($vatAmount, 2) }}</span></td>
                     </tr>
 

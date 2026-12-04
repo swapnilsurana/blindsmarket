@@ -25,7 +25,7 @@
 </div>
 <div class="col-xl-6 col-lg-6 col-md-6 col-sm-6 col-12">
 <div class="prod_detai_h_stick_price">
-<span class="text-gray-900 font-semibold" id="newPrice">£{{$product->start_from}}</span>
+<span class="text-gray-900 font-semibold" id="newPrice">£{{ number_format($product->start_from, 2) }}</span> <small class="text-muted fw-normal">incl. VAT</small>
 </div>
 </div> 
 </div>    
@@ -161,7 +161,7 @@
 									<span class="brand-product">{{ $product->brand->name ?? 'Blinds' }} </span>
 									<!-- PRICE SECTION -->
                                      <div class="text-md price_details_prod">
-											<span class="text-gray-900 font-semibold" id="newPrice">£{{$product->start_from}}</span>
+											<span class="text-gray-900 font-semibold" id="newPrice">£{{ number_format($product->start_from, 2) }}</span> <small class="text-muted fw-normal">incl. VAT</small>
 										
 										</div>
 									<!--<div class="price-wrapper">
@@ -476,7 +476,9 @@ document.getElementById('kits_list').addEventListener('change', function () {
                 .getAttribute('content'),
         },
         body: JSON.stringify({
-            kit_id: kitId
+            kit_id: kitId,
+            product_id: '{{ $product->id }}',
+            category_id: '{{ $product->category_id }}'
         })
     })
     .then(res => res.json())
@@ -486,7 +488,7 @@ document.getElementById('kits_list').addEventListener('change', function () {
 					
 
 			console.log("Price is "+data.price);
-            document.querySelector('.p_price').innerText = data.price;
+            document.querySelector('.p_price').innerText = parseFloat(data.price).toFixed(2);
 			const addToCartBtn   = document.getElementById('addToCartBtn');
 			addToCartBtn.style.pointerEvents = 'auto';
 			addToCartBtn.style.opacity = '1';
@@ -656,6 +658,12 @@ document.querySelectorAll('.accordion-header').forEach(header => {
                                         </div>
                                     </div-->
 
+@php
+    $baseDisplayPrice = $product->sale_price ?? $product->price ?? 0;
+    $initialProductPrice = $baseDisplayPrice > 0
+        ? \App\Services\CartService::addVat((float) $baseDisplayPrice)
+        : 0;
+@endphp
 									<div class="tf-product-info-buy-button" id="buyButtonSection">
     <form id="addToCartForm">
         @csrf
@@ -667,7 +675,7 @@ document.querySelectorAll('.accordion-header').forEach(header => {
            id="addToCartBtn"
            class="tf-btn btn-fill justify-content-center fw-6 fs-16 flex-grow-1"
            style="pointer-events:none;opacity:.5;">
-            <span>Add to cart - £<span class="p_price">{{ number_format($product->sale_price ?? $product->price, 2) }}</span></span>
+            <span>Add to cart - £<span class="p_price">{{ number_format($initialProductPrice, 2) }}</span> <small class="fw-normal">(incl. VAT)</small></span>
         </a>
     </form>
 </div>
@@ -1311,7 +1319,7 @@ $features = [
 						</div>
 						<div class="mt-3">
 						<h5 class="fw_head">{{$t->name}}</h5>
-						  <p class="mb-1">from <span class="price-tag">£{{$t->start_from}}</span></p>
+						  <p class="mb-1">from <span class="price-tag">£{{ number_format($t->start_from, 2) }}</span> <small class="text-muted">incl. VAT</small></p>
 						</div>
 					</div>
 					</a>
@@ -1743,7 +1751,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         // optionally reset price display
         document.querySelector('.p_price').innerText =
-            '{{ number_format($product->sale_price ?? $product->price, 2) }}';
+            '{{ number_format($initialProductPrice, 2) }}';
     }
 
 
@@ -1888,13 +1896,16 @@ if (categoryId == 56) {
                     unit,
                     category_id: '{{ $product->category_id }}',
                     price_group: '{{ $product->price_group ?? "default" }}',
+                    product_id: '{{ $product->id }}',
                     system_type: systemCode
                 })
             });
 			//console.log("Response is "+response);
 
             const data = await response.json();
-			document.querySelector('.p_price').innerText = parseFloat(data.price).toFixed(2);
+            if (data && data.success && data.price !== undefined) {
+			    document.querySelector('.p_price').innerText = parseFloat(data.price).toFixed(2);
+            }
 			const addToCartBtn   = document.getElementById('addToCartBtn');
 			addToCartBtn.style.pointerEvents = 'auto';
 			addToCartBtn.style.opacity = '1';

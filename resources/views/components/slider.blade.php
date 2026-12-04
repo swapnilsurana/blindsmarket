@@ -46,14 +46,13 @@
   
   <!-- The slideshow/carousel -->
   <div class="carousel-inner">
-  <?php $i = 0; ?>
-<?php foreach($dynamic_banners as $b){ ?>
-    <div class="carousel-item {{ $i == 0 ? 'active' : '' }}">
+  @foreach($dynamic_banners as $b)
+    <div class="carousel-item {{ $loop->first ? 'active' : '' }}">
         <a href="{{ $b->url ? $b->url : '' }}">
             <div class="home_slider_img_banner" style="background-image:url('{{ asset('storage/' . $b->image ) }}')" ></div>
         </a>
     </div>
-<?php $i++; } ?>
+  @endforeach
    
   </div>
   

@@ -502,6 +502,9 @@ class CheckoutSftpFulfillmentTest extends TestCase
 
         $this->assertNotFalse($blade);
         $this->assertStringContainsString('"Accept": "application/json"', $blade);
+        $this->assertStringContainsString("config('services.stripe.key')", $blade);
+        $this->assertStringNotContainsString("env('STRIPE_KEY')", $blade);
+        $this->assertArrayHasKey('stripe', config('services'));
         $this->assertStringContainsString('processData.redirect_url', $blade);
         $this->assertStringContainsString('Your payment succeeded (reference: ${paymentIntent.id})', $blade);
         $this->assertStringContainsString('Please contact customer support instead of paying again.', $blade);

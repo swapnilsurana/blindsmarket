@@ -28,7 +28,7 @@
                             </h5>
 
                             <p class="mb-1">
-                                from <span class="price-tag">£{{ number_format($product->start_from, 2) }}</span>
+                                from <span class="price-tag">£{{ number_format($product->start_from, 2) }}</span> <small class="text-muted">incl. VAT</small>
                             </p>
                         </div>
 

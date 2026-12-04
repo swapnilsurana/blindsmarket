@@ -29,6 +29,9 @@ trait CreatesCheckoutSchema
             'carts',
             'option_values',
             'option_types',
+            'price_tables',
+            'product_tag',
+            'tags',
             'products',
             'categories',
             'users',
@@ -56,6 +59,9 @@ trait CreatesCheckoutSchema
             $table->string('slug')->nullable();
             $table->unsignedBigInteger('parent_id')->nullable();
             $table->boolean('active')->default(true);
+            $table->boolean('status')->default(true);
+            $table->string('markup_type')->nullable();
+            $table->decimal('markup_value', 10, 2)->nullable();
             $table->boolean('priority_enabled')->default(true);
             $table->integer('priority_max_qty')->default(10);
             $table->string('priority_group_name')->nullable();
@@ -69,14 +75,50 @@ trait CreatesCheckoutSchema
             $table->string('name');
             $table->string('slug')->nullable();
             $table->decimal('price', 10, 2)->default(0);
+            $table->decimal('sale_price', 10, 2)->nullable();
+            $table->string('price_group', 20)->nullable();
             $table->integer('stock')->default(0);
             $table->string('sku')->nullable();
             $table->boolean('is_active')->default(true);
+            $table->string('primary_image')->nullable();
+            $table->string('secondary_image')->nullable();
             $table->string('blind_type_code')->nullable();
             $table->string('fabric_code')->nullable();
+            $table->boolean('use_custom_markup')->default(false);
+            $table->string('markup_type')->nullable();
+            $table->decimal('markup_value', 10, 2)->nullable();
             $table->boolean('priority_override')->default(false);
             $table->boolean('priority_enabled')->default(true);
             $table->integer('priority_max_qty')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('tags', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->boolean('is_active')->default(true);
+            $table->timestamps();
+        });
+
+        Schema::create('product_tag', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('product_id');
+            $table->unsignedBigInteger('tag_id');
+        });
+
+        Schema::create('price_tables', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('category_id');
+            $table->string('price_group', 20);
+            $table->integer('width')->nullable();
+            $table->integer('drop')->nullable();
+            $table->decimal('price', 10, 2);
+            $table->string('unit', 10)->default('mm');
+            $table->string('fabric_type', 100)->nullable();
+            $table->string('control_type', 100)->nullable();
+            $table->string('system_type', 100)->nullable();
+            $table->string('code', 100)->nullable();
+            $table->boolean('is_active')->default(true);
             $table->timestamps();
         });
 

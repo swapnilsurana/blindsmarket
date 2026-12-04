@@ -19,6 +19,7 @@ use App\Models\OptionValue;
 use App\Models\Page;
 use App\Models\HomeSection;
 use App\Models\Offer;
+use App\Services\CartService;
 
 class PageController extends Controller
 {
@@ -589,10 +590,11 @@ if (in_array($sort, ['price_low_high', 'price_high_low'])) {
 
             $base = $priceMap[$key]->price ?? 0;
 
-            $product->start_from = round(
-                $applyMarkup($base, $product),
-                2
-            );
+            $withMarkup = $applyMarkup($base, $product);
+
+            $product->start_from = $withMarkup > 0
+                ? CartService::addVat((float) $withMarkup)
+                : 0;
         }
 	/* 	foreach ($products as $product) {
 			if ($product->category_id && $product->price_group) {
@@ -895,10 +897,11 @@ if (in_array($sort, ['price_low_high', 'price_high_low'])) {
 
             $base = $priceMap[$key]->price ?? 0;
 
-            $item->start_from = round(
-                $applyMarkup($base, $item),
-                2
-            );
+            $withMarkup = $applyMarkup($base, $item);
+
+            $item->start_from = $withMarkup > 0
+                ? CartService::addVat((float) $withMarkup)
+                : 0;
         }
 
 
@@ -1135,11 +1138,11 @@ if (in_array($sort, ['price_low_high', 'price_high_low'])) {
 	]);
 
     if ($exact) {
-        $final = $applyMarkup($exact->price);
+        $final = CartService::addVat((float) $applyMarkup($exact->price));
 
         return response()->json([
             'success' => true,
-            'price' => round($final, 2),
+            'price' => $final,
         ]);
     }
 
@@ -1175,11 +1178,11 @@ if (in_array($sort, ['price_low_high', 'price_high_low'])) {
             ->first();
 
         if ($nextPrice) {
-            $final = $applyMarkup($nextPrice->price);
+            $final = CartService::addVat((float) $applyMarkup($nextPrice->price));
 
             return response()->json([
                 'success' => true,
-                'price' => round($final, 2),
+                'price' => $final,
             ]);
         }
     }
@@ -1360,16 +1363,19 @@ if (in_array($sort, ['price_low_high', 'price_high_low'])) {
     /* ===========================
        PAGINATION
     ============================ */
-    $products = $query->paginate(96);
+    $products = $query->with('category')->paginate(96);
 
     /* ===========================
        PRICE CALCULATION (DISPLAY ONLY)
     ============================ */
     foreach ($products as $product) {
-        $product->start_from = PriceTable::where('category_id', $product->category_id)
+        $base = PriceTable::where('category_id', $product->category_id)
             ->where('price_group', $product->price_group)
             ->orderBy('price', 'asc')
             ->value('price') ?? 0;
+
+        $withMarkup = $this->applyMarkup((float) $base, $product, $product->category);
+        $product->start_from = $withMarkup > 0 ? CartService::addVat((float) $withMarkup) : 0;
     }
 
     /* ===========================
@@ -1400,11 +1406,17 @@ if (in_array($sort, ['price_low_high', 'price_high_low'])) {
             'kit_id' => 'required|string',
         ]);
 
-        $kits = PriceTable::where('id', $request->kit_id)
-                    ->first(); 
-					//echo "<pre>";print_r($kits);exit;
+        $kit = PriceTable::where('id', $request->kit_id)->first();
 
-        return response()->json($kits);
+        if ($kit) {
+            $product = $request->product_id ? Product::find($request->product_id) : null;
+            $categoryId = $request->category_id ?: $kit->category_id;
+            $category = $categoryId ? Category::find($categoryId) : null;
+            $withMarkup = $this->applyMarkup((float) $kit->price, $product, $category);
+            $kit->price = $withMarkup > 0 ? CartService::addVat((float) $withMarkup) : 0;
+        }
+
+        return response()->json($kit);
     }
 	public function show(string $slug)
     {

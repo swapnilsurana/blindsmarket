@@ -82,6 +82,7 @@ class CheckoutController extends Controller
 			'grandTotal' => $totals['finalTotal'],
 			'finalTotal' => $totals['finalTotal'],
 			'subtotal' => $totals['cartTotal'],
+            'subtotalAfterDiscount' => $totals['subtotalAfterDiscount'],
             'priorityValidation' => $priorityValidation,
             'prioritySelected' => $prioritySelected,
             'priorityFee' => $totals['priorityFee']
@@ -113,7 +114,9 @@ class CheckoutController extends Controller
 
 		foreach ($cartItems as $item) {
 
-			$price = $item->custom_price ?? ($item->product->price ?? 0);
+			$price = $item->custom_price !== null
+                ? (float) $item->custom_price
+                : CartService::addVat((float) ($item->product->price ?? 0));
 
 			$productOffer = Offer::where('applicability', 'product')
 				->where('product_id', $item->product_id)
@@ -200,7 +203,7 @@ class CheckoutController extends Controller
             'email' => ['nullable', 'email'],
         ]);
 
-        Stripe::setApiKey(env('STRIPE_SECRET'));
+        Stripe::setApiKey(config('services.stripe.secret'));
         $cartItems = $this->getCartItems();
         $offerData = $this->resolveOffers($cartItems, $request->email);
         $couponDiscount = session('coupon.discount', 0);
@@ -429,7 +432,9 @@ $currency = match ($country) {
                     'product_id' => $item->product_id,
                     'custom_attribute' => json_encode($item->custom_attributes),
                     'quantity' => $item->quantity,
-                    'price' => $item->custom_price ?? ($item->product->price ?? 0),
+                    'price' => $item->custom_price !== null
+                        ? (float) $item->custom_price
+                        : CartService::addVat((float) ($item->product->price ?? 0)),
                 ]);
             }
 

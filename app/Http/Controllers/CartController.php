@@ -125,7 +125,10 @@ class CartController extends Controller
             $cartItem->quantity = (int)$request->quantity;
             $cartItem->save();
 
-            $itemTotal = ($cartItem->custom_price ?? $cartItem->product->price) * $cartItem->quantity;
+            $unitPrice = $cartItem->custom_price !== null
+                ? (float) $cartItem->custom_price
+                : CartService::addVat((float) ($cartItem->product->price ?? 0));
+            $itemTotal = $unitPrice * $cartItem->quantity;
 
             $cartItems = $this->getCartItems();
 
@@ -139,7 +142,9 @@ class CartController extends Controller
 			if ($couponData && isset($couponData['code'])) {
 
 				$cartTotal = $cartItems->sum(function ($item) {
-					$price = $item->custom_price ?? ($item->product->price ?? 0);
+					$price = $item->custom_price !== null
+                        ? (float) $item->custom_price
+                        : CartService::addVat((float) ($item->product->price ?? 0));
 					return $price * $item->quantity;
 				});
 
@@ -156,7 +161,9 @@ class CartController extends Controller
 
 					foreach ($cartItems as $item) {
 
-						$price = $item->custom_price ?? ($item->product->price ?? 0);
+						$price = $item->custom_price !== null
+                            ? (float) $item->custom_price
+                            : CartService::addVat((float) ($item->product->price ?? 0));
 						$itemTotal = $price * $item->quantity;
 
 						// âœ… Product specific coupon
@@ -268,7 +275,9 @@ class CartController extends Controller
         }
 
         $cartTotal = $cartItems->sum(function ($item) {
-            $price = $item->custom_price ?? ($item->product->price ?? 0);
+            $price = $item->custom_price !== null
+                ? (float) $item->custom_price
+                : CartService::addVat((float) ($item->product->price ?? 0));
             return $price * $item->quantity;
         });
 
@@ -289,7 +298,9 @@ class CartController extends Controller
 
 		foreach ($cartItems as $item) {
 
-			$price = $item->custom_price ?? ($item->product->price ?? 0);
+			$price = $item->custom_price !== null
+                ? (float) $item->custom_price
+                : CartService::addVat((float) ($item->product->price ?? 0));
 			$itemTotal = $price * $item->quantity;
 
 			// âœ… If coupon is product-specific
@@ -351,7 +362,9 @@ class CartController extends Controller
 
 		foreach ($cartItems as $item) {
 
-			$price = $item->custom_price ?? ($item->product->price ?? 0);
+			$price = $item->custom_price !== null
+                ? (float) $item->custom_price
+                : CartService::addVat((float) ($item->product->price ?? 0));
 
 			// ðŸ”¥ PRODUCT LEVEL OFFER
 			$productOffer = Offer::where('applicability', 'product')

@@ -241,7 +241,9 @@
 									@forelse($cartItems as $item)
 										@php
 											$product = $item->product;
-											$price = $item->custom_price ?? $product->price;
+											$price = $item->custom_price !== null
+                                                ? (float) $item->custom_price
+                                                : \App\Services\CartService::addVat((float) ($product->price ?? 0));
 											$total = $price * $item->quantity;
 											$custom = $item->custom_attributes;
 										@endphp
@@ -346,7 +348,7 @@
         <td>Sub Total</td>
         <td>
             <span id="finalTotal">
-                £ {{ number_format($grandTotal - $shipping - $priorityFee - $vatAmount, 2) }}
+                £ {{ number_format($subtotalAfterDiscount ?? ($grandTotal - $shipping - $priorityFee), 2) }}
             </span>
         </td>
     </tr>
@@ -374,7 +376,7 @@
 
     {{-- VAT --}}
     <tr>
-        <td>VAT ({{ $vatPercent }}%)</td>
+        <td>Includes VAT ({{ $vatPercent }}%)</td>
         <td>
             <span id="vat_amount">
                 £ {{ number_format($vatAmount, 2) }}
@@ -432,7 +434,7 @@
 </div>
 
 <script>
-    const stripe = Stripe("{{ env('STRIPE_KEY') }}");
+    const stripe = Stripe("{{ config('services.stripe.key') }}");
 
     const elements = stripe.elements();
     const card = elements.create("card");

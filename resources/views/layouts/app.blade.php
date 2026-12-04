@@ -995,7 +995,9 @@ document.addEventListener("DOMContentLoaded", function () {
         window.location.href = redirect;
     }
 	  const redirectInput = document.getElementById('login_redirect');
-    redirectInput.value = window.location.href;
+    if (redirectInput) {
+        redirectInput.value = window.location.href;
+    }
 });
 </script>
 <script>

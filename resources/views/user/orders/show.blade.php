@@ -282,7 +282,7 @@
 
     {{-- VAT --}}
     <li>
-        <span>VAT ({{ $order->vat_percent }}%)</span>
+        <span>Includes VAT ({{ $order->vat_percent }}%)</span>
 
         <span>
             £ {{ number_format($order->vat_amount, 2) }}
