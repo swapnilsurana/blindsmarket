@@ -2,18 +2,25 @@
 
 namespace App\Providers;
 
-use Illuminate\Support\ServiceProvider;
+use App\Listeners\SyncCartAfterLogin;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 
 class EventServiceProvider extends ServiceProvider
 {
-	  public function register(): void
+    /**
+     * The event to listener mappings for the application.
+     *
+     * @var array<class-string, array<int, class-string>>
+     */
+    protected $listen = [
+        Login::class => [
+            SyncCartAfterLogin::class,
+        ],
+    ];
+
+    public function register(): void
     {
         //
-		protected $listen = [
-				'Illuminate\Auth\Events\Login' => [
-					\App\Listeners\SyncCartAfterLogin::class,
-				],
-		];
     }
-	
 }

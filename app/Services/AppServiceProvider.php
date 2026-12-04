@@ -1,25 +1,31 @@
 <?php
-use Illuminate\Support\Facades\View;
-use Illuminate\Support\Facades\Session;
+
+namespace App\Services;
+
 use App\Models\Cart;
+use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Facades\View;
+use Illuminate\Support\ServiceProvider;
 
-public function boot(): void
+class AppServiceProvider extends ServiceProvider
 {
-    View::composer('*', function ($view) {
+    public function boot(): void
+    {
+        View::composer('*', function ($view) {
+            if (! Session::isStarted()) {
+                Session::start();
+            }
 
-        if (!Session::isStarted()) {
-            Session::start();
-        }
+            if (auth()->check()) {
+                $cartCount = Cart::where('user_id', auth()->id())
+                    ->sum('quantity');
+            } else {
+                $cartCount = Cart::whereNull('user_id')
+                    ->where('session_id', Session::getId())
+                    ->sum('quantity');
+            }
 
-        if (auth()->check()) {
-            $cartCount = Cart::where('user_id', auth()->id())
-                ->sum('quantity');
-        } else {
-            $cartCount = Cart::whereNull('user_id')
-                ->where('session_id', Session::getId())
-                ->sum('quantity');
-        }
-
-        $view->with('cartCount', (int) $cartCount);
-    });
+            $view->with('cartCount', (int) $cartCount);
+        });
+    }
 }

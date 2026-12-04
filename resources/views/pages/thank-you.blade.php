@@ -28,12 +28,13 @@
                     <img class="icon" src="https://themesflat.co/html/vineta/images/section/success.svg" alt="" loading="lazy">  
                     <div class="box-title">
                         <h3 class="title">Your Order Has Been Placed Successfully!</h3>
-                        <div class="notes">You can view full order details anytime in your <a href="{{url(/).'/account/orders'}}">Orders Dashboard</a>.
+                        <div class="notes"><p>You can view full order details anytime in your <a href="{{ url('/account/orders') }}">Orders Dashboard</a>.</p>
 
-</p>If you need to request a modification, cancellation, or have any questions, please contact our customer care team at {{ site_settings()->contact_email }} or {{ site_settings()->contact_phone }} quoting your order number.</p>
+<p>If you need to request a modification, cancellation, or have any questions, please contact our customer care team at {{ site_settings()->contact_email }} or {{ site_settings()->contact_phone }} quoting your order number.</p>
 
                 </div>
                     </div>
                 </div>
             </div>
         </div>
+@endsection
