@@ -59,3 +59,81 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 ## License
 
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+
+---
+
+## Production Deployment (GoDaddy VPS)
+
+After pushing changes from local to Git, SSH into the production directory on the GoDaddy VPS and run:
+
+```bash
+php artisan down
+git pull origin main
+mkdir -p storage/framework/views storage/framework/cache/data storage/framework/sessions storage/logs bootstrap/cache
+composer install --no-dev --optimize-autoloader
+php artisan migrate --force
+php artisan optimize:clear
+php artisan config:cache
+php artisan view:cache
+php artisan queue:restart
+php artisan up
+```
+
+> **Notes:**
+> - Do **not** run `php artisan route:cache` until the duplicate `cart` / `cart.add` route names in `routes/web.php` are deduplicated; `optimize:clear` clears stale route caches so Laravel loads `routes/web.php` directly.
+> - If running commands as `root` while the web server uses another user (e.g. `www-data`, `apache`, or a cPanel user), ensure `storage/` and `bootstrap/cache/` remain writable by that user.
+
+### Required `.env` Keys (Stripe, Queue & Decora SFTP)
+
+```dotenv
+QUEUE_CONNECTION=database
+
+STRIPE_KEY=pk_...
+STRIPE_SECRET=sk_...
+
+SFTP_DECORA_HOST=sftp.decora.co.uk
+SFTP_DECORA_PORT=22
+SFTP_DECORA_USERNAME=EASY02
+SFTP_DECORA_PASSWORD="your-sftp-password"
+SFTP_DECORA_ROOT=/
+```
+
+### Queue Worker & SFTP Verification
+
+Check that a queue worker is active so queued `SendOrderXmlToDecora` jobs upload order XMLs:
+
+```bash
+ps aux | grep "queue:work"
+```
+
+If no worker is running, configure either **Supervisor**:
+
+```ini
+[program:blindsmarket-worker]
+process_name=%(program_name)s_%(process_num)02d
+command=php /path/to/production/artisan queue:work database --sleep=3 --tries=5 --max-time=3600
+autostart=true
+autorestart=true
+stopasgroup=true
+killasgroup=true
+user=www-data
+numprocs=1
+redirect_stderr=true
+stdout_logfile=/path/to/production/storage/logs/worker.log
+```
+
+or a **1-minute Cron job** (for cPanel/WHM without Supervisor):
+
+```bash
+* * * * * flock -n /tmp/blindsmarket-queue.lock php /path/to/production/artisan queue:work database --stop-when-empty --tries=5 >> /path/to/production/storage/logs/worker.log 2>&1
+```
+
+Smoke-test Decora SFTP connectivity and inspect failed jobs anytime with:
+
+```bash
+php artisan tinker --execute="dump(Storage::disk('sftp_decora')->files('/'));"
+php artisan queue:failed
+```
+
+See [docs/sftp-fulfillment-migration.md](docs/sftp-fulfillment-migration.md) for full architecture and troubleshooting details.
+

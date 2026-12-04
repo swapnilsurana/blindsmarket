@@ -241,10 +241,6 @@
                         <td>Priority Service</td>
                         <td><span id="priority_fee">£ {{ number_format($priorityFee, 2) }}</span></td>
                     </tr>
-                    <tr>
-                        <td>Includes VAT ({{ $vatPercent }}%)</td>
-                        <td><span id="vat_amount">£ {{ number_format($vatAmount, 2) }}</span></td>
-                    </tr>
 
                     {{-- Final Total --}}
                     <tr class="fw-bold">
@@ -432,7 +428,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 document.querySelector('#cartTotal').textContent = '£' + data.cart_total.toFixed(2);
                 document.querySelector('#grandTotal').textContent = '£' + data.grandTotal.toFixed(2);
                 document.querySelector('#finalTotal').textContent = '£' + data.finalTotal.toFixed(2);
-                document.querySelector('#vat_amount').textContent = '£' + data.vatAmount.toFixed(2);
+                const vatEl = document.querySelector('#vat_amount');
+                if (vatEl) {
+                    vatEl.textContent = '£' + data.vatAmount.toFixed(2);
+                }
                 document.querySelector('#shipping_charge').textContent = '£' + data.shipping_charge.toFixed(2);
                 updatePrioritySummary(data.priority_selected, data.priority_fee, data.priority_validation);
 				

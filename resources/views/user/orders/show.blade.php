@@ -280,16 +280,6 @@
     </li>
 
 
-    {{-- VAT --}}
-    <li>
-        <span>Includes VAT ({{ $order->vat_percent }}%)</span>
-
-        <span>
-            £ {{ number_format($order->vat_amount, 2) }}
-        </span>
-    </li>
-
-
     {{-- Final Total --}}
     <li class="total">
         <span>Total incl. VAT</span>

@@ -209,5 +209,10 @@ class VatInclusivePricingTest extends TestCase
         $this->assertEquals(14.00, (float) $order->shipping);
         $this->assertEquals(146.00, (float) $order->grand_total);
         $this->assertEquals(24.33, (float) $order->vat_amount);
+
+        $checkoutBlade = file_get_contents(resource_path('views/pages/checkout.blade.php'));
+        $cartBlade = file_get_contents(resource_path('views/pages/cart.blade.php'));
+        $this->assertStringNotContainsString('id="vat_amount"', $checkoutBlade);
+        $this->assertStringNotContainsString('id="vat_amount"', $cartBlade);
     }
 }

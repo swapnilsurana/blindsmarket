@@ -374,17 +374,6 @@
     </tr>
 
 
-    {{-- VAT --}}
-    <tr>
-        <td>Includes VAT ({{ $vatPercent }}%)</td>
-        <td>
-            <span id="vat_amount">
-                £ {{ number_format($vatAmount, 2) }}
-            </span>
-        </td>
-    </tr>
-
-
     {{-- Final Total --}}
     <tr class="fw-bold">
         <td>Total incl. VAT</td>
