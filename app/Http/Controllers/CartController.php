@@ -437,17 +437,7 @@ class CartController extends Controller
 	}
 	private function isFirstOrder($email, $userId = null)
 	{
-		if (!$email) return false;
-
-		return !\App\Models\Order::where(function ($query) use ($email, $userId) {
-
-			if ($userId) {
-				$query->where('user_id', $userId);
-			} else {
-				$query->where('email', $email);
-			}
-
-		})->exists();
+		return app(OfferService::class)->isFirstOrder($email, $userId);
 	}
     /*
     |--------------------------------------------------------------------------

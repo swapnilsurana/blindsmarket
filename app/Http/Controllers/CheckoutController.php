@@ -1,6 +1,8 @@
 <?php
 namespace App\Http\Controllers;
 
+use App\Jobs\SendOrderXmlToDecora;
+use App\Services\OfferService;
 use Illuminate\Http\Request;
 use Stripe\Stripe;
 use Stripe\PaymentIntent;
@@ -17,22 +19,30 @@ use App\Models\CustomerAddress;
 use Illuminate\Support\Str;
 use App\Services\EmailTemplateService;
 use App\Mail\DynamicEmail;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use App\Mail\WelcomeNewUserMail;
 use App\Services\CartService;
 use App\Services\PriorityService;
 use Illuminate\Support\Facades\Auth;
+use Throwable;
 
 class CheckoutController extends Controller
 {
 	protected $cartService;
     protected $priorityService;
+    protected OfferService $offerService;
 
-	public function __construct(CartService $cartService, PriorityService $priorityService)
-	{
+	public function __construct(
+        CartService $cartService,
+        PriorityService $priorityService,
+        ?OfferService $offerService = null
+    ) {
 		$this->cartService = $cartService;
         $this->priorityService = $priorityService;
+        $this->offerService = $offerService ?? app(OfferService::class);
 	}
 	public function index()
 	{
@@ -42,11 +52,8 @@ class CheckoutController extends Controller
 			return redirect('/cart')->with('error','Your cart is empty');
 		}
 
-		//$offerData = $this->resolveOffers($cartItems);
+		$offerData = $this->resolveOffers($cartItems);
 
-	   $offerData = $this->resolveOffers($cartItems);
-
-		// âœ… FIX HERE
 		$offerDiscount = $offerData['discount'] ?? 0;
 
 		$offers = $offerData['offer'] ? collect([$offerData['offer']]) : collect();
@@ -99,7 +106,7 @@ class CheckoutController extends Controller
     |--------------------------------------------------------------------------
     */
 
-    private function resolveOffers($cartItems)
+    private function resolveOffers($cartItems, ?string $email = null, ?int $userId = null)
 	{
 		$cartTotal = 0;
 		$productDiscount = 0;
@@ -108,7 +115,6 @@ class CheckoutController extends Controller
 
 			$price = $item->custom_price ?? ($item->product->price ?? 0);
 
-			// ðŸ”¥ PRODUCT LEVEL OFFER
 			$productOffer = Offer::where('applicability', 'product')
 				->where('product_id', $item->product_id)
 				->where('is_active', 1)
@@ -128,13 +134,9 @@ class CheckoutController extends Controller
 			$cartTotal += $price * $item->quantity;
 		}
 
-		 if (auth()->check()) {
-			// Logged-in user â†’ check orders
-			$isFirstOrder = !\App\Models\Order::where('user_id', auth()->id())->exists();
-		} else {
-			// Guest â†’ always first order
-			$isFirstOrder = true;
-		}
+        $resolvedUserId = $userId ?? (auth()->check() ? auth()->id() : null);
+        $resolvedEmail = $email ?? (auth()->check() ? auth()->user()?->email : session('checkout_email'));
+        $isFirstOrder = $this->isFirstOrder($resolvedEmail, $resolvedUserId);
 
 		$query = Offer::where('auto_apply', 1)
 			->where('is_active', 1)
@@ -144,12 +146,9 @@ class CheckoutController extends Controller
 				  ->orWhere('min_order_value', '<=', $cartTotal);
 			});
 
-		// ðŸ”¥ MAIN LOGIC
 		if ($isFirstOrder) {
-			// âœ… ONLY joining offer
 			$query->where('slug', 'joining-offer');
 		} else {
-			// âŒ EXCLUDE joining offer
 			$query->where('type', '!=', 'joining');
 		}
 
@@ -159,24 +158,16 @@ class CheckoutController extends Controller
 		$bestOffer = null;
 
 		foreach ($cartOffers as $offer) {
-			// ðŸ” Joining Offer Check
 			if ($offer->type == 'joining') {
-
-				$email = auth()->check()
-					? auth()->user()->email
-					: session('checkout_email'); // ðŸ‘ˆ important for guest
-
-				if (!$this->isFirstOrder($email, auth()->id())) {
-					continue; // âŒ skip this offer
+				if (!$this->isFirstOrder($resolvedEmail, $resolvedUserId)) {
+					continue;
 				}
 			}
 
-			// âœ… Normal discount logic
 			$discount = $offer->type == 'percentage'
 				? ($cartTotal * $offer->value) / 100
 				: $offer->value;
 
-			
 			if ($discount > $bestDiscount) {
 				$bestDiscount = $discount;
 				$bestOffer = $offer;
@@ -190,6 +181,12 @@ class CheckoutController extends Controller
 			'updated_cart_total' => $cartTotal
 		];
 	}
+
+    private function isFirstOrder(?string $email, ?int $userId = null): bool
+    {
+        return $this->offerService->isFirstOrder($email, $userId);
+    }
+
     public function createPaymentIntent(Request $request)
     {
         $request->validate([
@@ -205,7 +202,7 @@ class CheckoutController extends Controller
 
         Stripe::setApiKey(env('STRIPE_SECRET'));
         $cartItems = $this->getCartItems();
-        $offerData = $this->resolveOffers($cartItems);
+        $offerData = $this->resolveOffers($cartItems, $request->email);
         $couponDiscount = session('coupon.discount', 0);
         $priorityValidation = $this->priorityService->validate($cartItems, $request->zipcode);
         $prioritySelected = $request->boolean('priority_service') && $priorityValidation['eligible'];
@@ -266,478 +263,483 @@ $currency = match ($country) {
     }
 
     public function process(Request $request)
-{
+    {
+        $request->validate([
+            'first_name' => 'required',
+            'last_name' => 'required',
+            'country' => ['required', 'in:GB'],
+            'address' => 'required',
+            'city' => 'required',
+            'state' => 'nullable',
+            'zipcode' => ['required', 'regex:/^(GIR ?0AA|[A-Z]{1,2}[0-9][0-9A-Z]? ?[0-9][A-Z]{2})$/i'],
+            'phone' => 'nullable',
+            'email' => 'nullable|email',
+            'payment_intent_id' => 'required'
+        ]);
 
-    $validated = $request->validate([
-        'first_name' => 'required',
-        'last_name' => 'required',
-        'country' => ['required', 'in:GB'],
-        'address' => 'required',
-        'city' => 'required',
-        'state' => 'nullable',
-        'zipcode' => ['required', 'regex:/^(GIR ?0AA|[A-Z]{1,2}[0-9][0-9A-Z]? ?[0-9][A-Z]{2})$/i'],
-        'phone' => 'nullable',
-        'email' => 'nullable|email',
-        'payment_intent_id' => 'required'
-    ]);
+        $initialUserId = auth()->check() ? auth()->id() : null;
+        $requestSessionId = $request->session_id;
+        $currentSessionId = session()->getId();
+        $primarySessionId = $requestSessionId ?: $currentSessionId;
+        $sessionIds = array_values(array_unique(array_filter([$requestSessionId, $currentSessionId])));
 
-    $userId = auth()->check() ? auth()->id() : null;
+        $cartItems = Cart::with('product.category')
+            ->where(function ($q) use ($primarySessionId, $initialUserId) {
+                if ($initialUserId) {
+                    $q->where('user_id', $initialUserId);
+                } else {
+                    $q->whereNull('user_id')
+                      ->where('session_id', $primarySessionId);
+                }
+            })
+            ->get();
 
-    /*
-    |--------------------------------------------------------------------------
-    | USER CREATION / LOGIN
-    |--------------------------------------------------------------------------
-    */
-$sessionId = $request->session_id ?? session()->getId();
+        if ($cartItems->isEmpty()) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Your cart is empty.'], 422);
+            }
 
-$cartItems = Cart::with('product')
-    ->where(function ($q) use ($sessionId, $userId) {
-        if ($userId) {
-            $q->where('user_id', $userId);
-        } else {
-            $q->whereNull('user_id')
-              ->where('session_id', $sessionId);
+            return redirect('/cart')->with('error', 'Your cart is empty');
         }
-    })
-    ->get();
 
-    $priorityValidation = $this->priorityService->validate($cartItems, $request->zipcode);
-    $prioritySelected = $request->boolean('priority_service') && $priorityValidation['eligible'];
+        $priorityValidation = $this->priorityService->validate($cartItems, $request->zipcode);
+        $prioritySelected = $request->boolean('priority_service') && $priorityValidation['eligible'];
 
-    if ($request->boolean('priority_service') && ! $priorityValidation['eligible']) {
-        return response()->json([
-            'message' => $priorityValidation['reason'],
-            'priority' => $priorityValidation,
-        ], 422);
-    }
-    if (!auth()->check() && $request->email) {
+        if ($request->boolean('priority_service') && ! $priorityValidation['eligible']) {
+            return response()->json([
+                'message' => $priorityValidation['reason'],
+                'priority' => $priorityValidation,
+            ], 422);
+        }
 
-        $existing = User::where('email',$request->email)->first();
+        $couponDiscount = session('coupon.discount', 0);
+        $couponCode = session('coupon.code');
 
-        if($existing){
+        $userToLogin = null;
+        $welcomeEmailPayload = null;
 
-            Auth::login($existing);
-            $userId = $existing->id;
+        $order = DB::transaction(function () use (
+            $request,
+            $initialUserId,
+            $sessionIds,
+            $cartItems,
+            $priorityValidation,
+            $prioritySelected,
+            $couponDiscount,
+            $couponCode,
+            &$userToLogin,
+            &$welcomeEmailPayload
+        ) {
+            $userId = $initialUserId;
 
-        }else{
+            if (!$userId && $request->filled('email')) {
+                $existing = User::where('email', $request->email)->first();
 
-            $plainPassword = Str::random(10);
+                if ($existing) {
+                    $userToLogin = $existing;
+                    $userId = $existing->id;
+                } else {
+                    $plainPassword = Str::random(10);
 
-            $user = User::create([
-                'name' => $request->first_name.' '.$request->last_name,
-                'email' => $request->email,
-                'password' => bcrypt($plainPassword),
-            ]);
+                    $user = User::create([
+                        'name' => $request->first_name . ' ' . $request->last_name,
+                        'email' => $request->email,
+                        'password' => bcrypt($plainPassword),
+                    ]);
 
-            $offer = Offer::where('slug','joining-offer')->first();
+                    $joiningOffer = Offer::where('slug', 'joining-offer')->first();
 
-            Mail::to($user->email)->send(
-                new WelcomeNewUserMail(
-                    $user,
-                    $plainPassword,
-                    $offer->title ?? '',
-                    "No Code Required, Offer will be auto applied"
-                )
+                    $userToLogin = $user;
+                    $userId = $user->id;
+                    $welcomeEmailPayload = [
+                        'user' => $user,
+                        'password' => $plainPassword,
+                        'offerTitle' => $joiningOffer->title ?? '',
+                    ];
+                }
+            }
+
+            $offerData = $this->resolveOffers($cartItems, $request->email, $userId);
+            $offerDiscount = $offerData['discount'];
+            $offers = $offerData['offer'] ? collect([$offerData['offer']]) : collect();
+
+            $totals = $this->cartService->calculateTotals(
+                $cartItems,
+                $offerDiscount,
+                $couponDiscount,
+                $prioritySelected ? $priorityValidation['priorityFee'] : 0
             );
 
-            Auth::login($user);
+            $subtotal = $totals['cartTotal'];
+            $vatPercent = $totals['vatPercent'];
+            $vatAmount = $totals['vatAmount'];
+            $shipping = $totals['shippingCharge'];
+            $finalTotal = $totals['finalTotal'];
+            $priorityFee = $totals['priorityFee'];
+            $totalDiscount = $offerDiscount + $couponDiscount;
 
-            $userId = $user->id;
+            $address = CustomerAddress::create([
+                'user_id' => $userId,
+                'first_name' => $request->first_name,
+                'last_name' => $request->last_name,
+                'email' => $request->email,
+                'phone' => $request->phone,
+                'country' => $request->country,
+                'address' => $request->address,
+                'apartment' => $request->apartment,
+                'city' => $request->city,
+                'state' => $request->state,
+                'zipcode' => $request->zipcode,
+            ]);
+
+            $order = Order::create([
+                'customer_id' => $address->id,
+                'user_id' => $userId,
+                'order_number' => 'ORD-TMP-' . Str::uuid(),
+
+                'subtotal' => $subtotal,
+                'vat_percent' => $vatPercent,
+                'vat_amount' => $vatAmount,
+
+                'total' => $subtotal - $offerDiscount,
+                'shipping' => $shipping,
+
+                'grand_total' => $finalTotal,
+                'priority_service' => $prioritySelected,
+                'priority_fee' => $priorityFee,
+                'priority_dispatch_date' => $prioritySelected ? $priorityValidation['dispatchDate'] : null,
+                'priority_cutoff_met' => $prioritySelected ? $priorityValidation['cutoffMet'] : null,
+
+                'payment_status' => 'paid',
+                'payment_method' => 'stripe',
+                'stripe_payment_id' => $request->payment_intent_id,
+
+                'coupon_code' => $couponCode,
+                'offer_discount' => $offerDiscount,
+                'offer_id' => json_encode($offers->pluck('id')),
+                'discount_amount' => $totalDiscount,
+            ]);
+
+            $order->order_number = 'ORD-' . $order->id;
+            $order->save();
+
+            foreach ($cartItems as $item) {
+                OrderItem::create([
+                    'order_id' => $order->id,
+                    'product_id' => $item->product_id,
+                    'custom_attribute' => json_encode($item->custom_attributes),
+                    'quantity' => $item->quantity,
+                    'price' => $item->custom_price ?? ($item->product->price ?? 0),
+                ]);
+            }
+
+            Cart::where(function ($q) use ($userId, $sessionIds) {
+                if ($userId) {
+                    $q->where('user_id', $userId);
+                    if (!empty($sessionIds)) {
+                        $q->orWhere(function ($guestQ) use ($sessionIds) {
+                            $guestQ->whereNull('user_id')
+                                   ->whereIn('session_id', $sessionIds);
+                        });
+                    }
+                } elseif (!empty($sessionIds)) {
+                    $q->whereNull('user_id')
+                      ->whereIn('session_id', $sessionIds);
+                }
+            })->delete();
+
+            CartSession::where(function ($q) use ($userId, $sessionIds) {
+                if ($userId) {
+                    $q->where('user_id', $userId);
+                    if (!empty($sessionIds)) {
+                        $q->orWhereIn('session_id', $sessionIds);
+                    }
+                } elseif (!empty($sessionIds)) {
+                    $q->whereIn('session_id', $sessionIds);
+                }
+            })->update(['recovered' => 1]);
+
+            if ($couponCode) {
+                $coupon = \App\Models\Coupon::where('code', $couponCode)->first();
+
+                if ($coupon) {
+                    DB::table('coupon_usages')->insert([
+                        'coupon_id' => $coupon->id,
+                        'user_id' => $userId,
+                        'order_id' => $order->id,
+                        'created_at' => now(),
+                    ]);
+
+                    $coupon->increment('used_count');
+                }
+            }
+
+            return $order;
+        });
+
+        if ($userToLogin && !auth()->check()) {
+            Auth::login($userToLogin);
         }
+
+        session()->forget(['coupon', 'priority_service']);
+
+        $fileName = "EDI-EASY02-{$order->id}.xml";
+        $yearMonth = ($order->created_at ?? now())->format('Y/m');
+        $folder = "order_xml/{$yearMonth}";
+        $backupFolder = "order_xml_backup/{$yearMonth}";
+        $localPath = "{$folder}/{$fileName}";
+
+        try {
+            $generatedXml = $this->buildOrderXml(
+                $order,
+                $cartItems,
+                $request,
+                $prioritySelected,
+                $priorityValidation,
+                $fileName
+            );
+
+            Storage::disk('public')->put($localPath, $generatedXml);
+            Storage::disk('public')->put("{$backupFolder}/{$fileName}", $generatedXml);
+
+            SendOrderXmlToDecora::dispatch($order->id, $localPath, $fileName)->afterCommit();
+        } catch (Throwable $e) {
+            Log::error('Failed to generate or queue Decora order XML.', [
+                'order_id' => $order->id,
+                'local_path' => $localPath,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        $this->sendCheckoutEmails($order, $request, $welcomeEmailPayload);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'order_id' => $order->id,
+                'order_number' => $order->order_number,
+                'redirect_url' => route('checkout.success'),
+            ]);
+        }
+
+        return redirect()->route('checkout.success');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | ADDRESS
-    |--------------------------------------------------------------------------
-    */
+    private function buildOrderXml(
+        Order $order,
+        $cartItems,
+        Request $request,
+        bool $prioritySelected,
+        array $priorityValidation,
+        string $fileName
+    ): string {
+        [$part1, $part2] = $this->splitUkPostcode((string) $request->zipcode);
 
-    $address = CustomerAddress::create([
-        'user_id' => $userId,
-        'first_name' => $request->first_name,
-        'last_name' => $request->last_name,
-        'email' => $request->email,
-        'phone' => $request->phone,
-        'country' => $request->country,
-        'address' => $request->address,
-        'apartment' => $request->apartment,
-        'city' => $request->city,
-        'state' => $request->state,
-        'zipcode' => $request->zipcode,
-    ]);
+        $createDate = ($order->created_at ?? now())->format('d/m/Y');
+        $escape = static fn ($value): string => htmlspecialchars((string) ($value ?? ''), ENT_XML1 | ENT_QUOTES, 'UTF-8');
 
-    /*
-    |--------------------------------------------------------------------------
-    | CART ITEMS
-    |--------------------------------------------------------------------------
-    */
+        $xml = "<?xml version='1.0' encoding='utf-8'?>\n<Transfer>";
+        $xml .= '<TEDISenderInformation_Details '
+            . 'CompAccCode_="EASY02" '
+            . 'CompanyName_="Fashion Blinds" '
+            . 'FileTransfName_="' . $escape($fileName) . '" '
+            . 'CreateDate_="' . $escape($createDate) . '">';
 
+        $xml .= '<TEDIOrderHeader_Details '
+            . 'PurchaseOrderNumber_="' . $order->id . '" '
+            . 'PurchaseOrderReference_="' . $escape($order->order_number) . '">';
 
-//dd($cartItems);
-  //  $cartItems = $this->getCartItems();
-//	echo "<pre>";print_r($cartItems);exit;
+        if ($prioritySelected && ($priorityValidation['supplierPriorityEnabled'] ?? false)) {
+            $xml .= '<PriorityService>true</PriorityService>';
+            $xml .= '<PriorityDispatchDate>' . $escape($priorityValidation['dispatchDate'] ?? '') . '</PriorityDispatchDate>';
+        }
 
-    /*
-    |--------------------------------------------------------------------------
-    | XML GENERATION (UNCHANGED)
-    |--------------------------------------------------------------------------
-    */
+        foreach ($cartItems as $item) {
+            $product = Product::with('category')->findOrFail($item->product_id);
 
-   
-$lastOrderId = Order::max('id'); // null if no orders exist
-$lastOrderId = $lastOrderId + 1;
-$file_name = "EDI-EASY02-{$lastOrderId}.xml";
+            $customAttributes = $item->custom_attributes ?? [];
+            $width = (float) ($customAttributes['Width'] ?? 0);
+            $drop = (float) ($customAttributes['Height'] ?? 0);
+            $unit = strtolower((string) ($customAttributes['Unit'] ?? 'mm'));
 
-	$generated_xml  = "<?xml version='1.0' encoding='utf-8'?>
-<Transfer>";
-$generated_xml .= '<TEDISenderInformation_Details 
-     CompAccCode_="EASY02" 
-        CompanyName_="Fashion Blinds" 
-    FileTransfName_="'.$file_name.'"
-    CreateDate_="' . date('d/m/Y') . '">';
+            if ($unit === 'cm') {
+                $width *= 10;
+                $drop *= 10;
+            }
 
-$generated_xml .= '<TEDIOrderHeader_Details 
-    PurchaseOrderNumber_="' . $lastOrderId . '" 
-    PurchaseOrderReference_="ORD-' . $lastOrderId . '">';
+            $measure = (($customAttributes['Installation Method'] ?? '') === 'recess')
+                ? 'Recess'
+                : 'Blindsize';
 
-if ($prioritySelected && $priorityValidation['supplierPriorityEnabled']) {
-    $generated_xml .= '<PriorityService>true</PriorityService>';
-    $generated_xml .= '<PriorityDispatchDate>' . htmlspecialchars($priorityValidation['dispatchDate']) . '</PriorityDispatchDate>';
-}
+            $optionsXml = '';
+            $selectedOptions = $customAttributes['Selected Options'] ?? [];
+            $categoryId = $product->category_id;
+            $optionTypes = OptionType::where('category_id', $categoryId)->get();
 
-foreach ($cartItems as $c) {
+            foreach ($optionTypes as $type) {
+                $optionName = $type->name;
+                $optionData = $selectedOptions[$optionName] ?? null;
 
-    $product = Product::findOrFail($c->product_id);
+                if (!empty($optionData['id'])) {
+                    $optionValue = OptionValue::find($optionData['id']);
 
-    // Decode JSON as ARRAY
-    $custom_attributes = $c->custom_attributes;
-	$width = (float) ($custom_attributes['Width'] ?? 0);
-	$drop  = (float) ($custom_attributes['Height'] ?? 0);
+                    if (!$optionValue) {
+                        continue;
+                    }
 
-	$unit = strtolower($custom_attributes['Unit'] ?? 'mm');
-
-	// convert only if cm
-	if ($unit === 'cm') {
-		$width *= 10;
-		$drop  *= 10;
-	}
-    $measure = (($custom_attributes['Installation Method'] ?? '') === 'recess')
-        ? 'Recess'
-        : 'Blindsize';
-
-    // ---------- OPTIONS ----------
-    $optionsXml = '';
-$selectedOptions = $custom_attributes['Selected Options'] ?? [];
-$categoryId = $product->category_id;
-$optionTypes = OptionType::where('category_id', $categoryId)->get();
-
-foreach ($optionTypes as $type) {
-
-    $optionName = $type->name;
-
-    $optionData = $selectedOptions[$optionName] ?? null;
-
-    /*
-    |--------------------------------------------------------------------------
-    | 1ï¸âƒ£ ID exists â†’ selected option with code
-    |--------------------------------------------------------------------------
-    */
-    if (!empty($optionData['id'])) {
-
-        $optionValue = OptionValue::find($optionData['id']);
-
-        if (!$optionValue) continue;
-
-        $optionsXml .= '<TEDIOptionList_Details 
-            OptionName_="' . htmlspecialchars($optionName) . '" 
-            Choice_="' . htmlspecialchars($optionData['value']) . '" 
-            ChoiceCode_="' . htmlspecialchars($optionValue->fabric_code) . '" 
-        />';
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | 2ï¸âƒ£ Name exists but no ID â†’ manual value
-    |--------------------------------------------------------------------------
-    */
-    elseif (!empty($optionData['value'])) {
-
-        $optionsXml .= '<TEDIOptionList_Details 
-            OptionName_="' . htmlspecialchars($optionName) . '" 
-            Choice_="' . htmlspecialchars($optionData['value']) . '" 
-        />';
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | 3ï¸âƒ£ Not selected â†’ use default
-    |--------------------------------------------------------------------------
-    */
-    else {
-
-        $defaultValue = OptionValue::where('option_type_id', $type->id)
+                    $optionsXml .= '<TEDIOptionList_Details '
+                        . 'OptionName_="' . $escape($optionName) . '" '
+                        . 'Choice_="' . $escape($optionData['value'] ?? '') . '" '
+                        . 'ChoiceCode_="' . $escape($optionValue->fabric_code) . '" '
+                        . '/>';
+                } elseif (!empty($optionData['value'])) {
+                    $optionsXml .= '<TEDIOptionList_Details '
+                        . 'OptionName_="' . $escape($optionName) . '" '
+                        . 'Choice_="' . $escape($optionData['value']) . '" '
+                        . '/>';
+                } else {
+                    $defaultValue = OptionValue::where('option_type_id', $type->id)
                         ->where('is_default', 1)
                         ->first();
 
-        if (!$defaultValue) continue;
+                    if (!$defaultValue) {
+                        continue;
+                    }
 
-        $optionsXml .= '<TEDIOptionList_Details 
-            OptionName_="' . htmlspecialchars($optionName) . '" 
-            Choice_="' . htmlspecialchars($defaultValue->value) . '" 
-            ChoiceCode_="' . htmlspecialchars($defaultValue->fabric_code) . '" 
-        />';
-    }
-}
-if($categoryId == 49){
-	 $optionData = $selectedOptions['VeluxCode_'] ?? null;
+                    $optionsXml .= '<TEDIOptionList_Details '
+                        . 'OptionName_="' . $escape($optionName) . '" '
+                        . 'Choice_="' . $escape($defaultValue->value) . '" '
+                        . 'ChoiceCode_="' . $escape($defaultValue->fabric_code) . '" '
+                        . '/>';
+                }
+            }
 
-	 $veluxCode = htmlspecialchars($optionData['value']) ;
-}
+            $veluxCode = 0;
+            if ($categoryId == 49) {
+                $veluxOption = $selectedOptions['VeluxCode_'] ?? null;
+                $veluxCode = $veluxOption['value'] ?? 0;
+            }
 
-$zipcode = trim($request->zipcode);
-// remove spaces
-  
-$part1 = substr($zipcode, 0, 3);
-$part2 = substr($zipcode, 3);
-    // ---------- ORDER DETAILS ----------
-    $generated_xml .= '<TEDIOrderDetails_Details 
-        CustomerOrderReference_="EASY02-'.$lastOrderId.'"
-        IsDirectDeliveryBySupplier_="True"
-        MeasureName_="' . $measure . '"
-        MetricMeasurement_="0"
-        BlindTypeDescription_="' . htmlspecialchars($product->category->name)  . '"
-        BlindTypeCode_="' . htmlspecialchars($product->blind_type_code) . '"
-        FabricDescription_="' . htmlspecialchars($product->name) . '"
-        FabricCode_="' . htmlspecialchars($product->fabric_code) . '"
-        Width_="' . htmlspecialchars($width ?? 0) . '"
-        Drop_="' . htmlspecialchars($drop ?? 0) . '"
-        WidthDisplay_="' . htmlspecialchars($width ?? 0) . '"
-        DropDisplay_="' . htmlspecialchars($drop ?? 0) . '"
-        NumberOfVanes_="0"
-        Location_=""
-        Quantity_="' . $c->quantity . '"
-        DelFirstName_="' . htmlspecialchars($request->first_name) . '"
-        DelLastName_="' . htmlspecialchars($request->last_name) . '"
-        DelEmail_="' . htmlspecialchars($request->email) . '"
-        DelPhone_="' . htmlspecialchars($request->phone) . '"
-        DelLine1_="' . htmlspecialchars($request->address) . '"
-        DelLine2_="' . htmlspecialchars($request->apartment) . '"
-        DelCity_="' . htmlspecialchars($request->city) . '"
-        DelState_="' . htmlspecialchars($request->state) . '"
-        DelCountry_="' . htmlspecialchars($request->country) . '"
-        DelPostCodePart1_="' . htmlspecialchars($part1) . '"
-		DelPostCodePart2_="' . htmlspecialchars($part2) . '"
-        OrderDeliveryCompany_=""
-        NumberOfPanels_="0"
-		VeluxCode_="'.htmlspecialchars( $veluxCode ?? 0).'"
-        SpecialInstructions_="">';
+            $xml .= '<TEDIOrderDetails_Details '
+                . 'CustomerOrderReference_="EASY02-' . $order->id . '" '
+                . 'IsDirectDeliveryBySupplier_="True" '
+                . 'MeasureName_="' . $escape($measure) . '" '
+                . 'MetricMeasurement_="0" '
+                . 'BlindTypeDescription_="' . $escape($product->category?->name ?? '') . '" '
+                . 'BlindTypeCode_="' . $escape($product->blind_type_code) . '" '
+                . 'FabricDescription_="' . $escape($product->name) . '" '
+                . 'FabricCode_="' . $escape($product->fabric_code) . '" '
+                . 'Width_="' . $escape($width) . '" '
+                . 'Drop_="' . $escape($drop) . '" '
+                . 'WidthDisplay_="' . $escape($width) . '" '
+                . 'DropDisplay_="' . $escape($drop) . '" '
+                . 'NumberOfVanes_="0" '
+                . 'Location_="" '
+                . 'Quantity_="' . (int) $item->quantity . '" '
+                . 'DelFirstName_="' . $escape($request->first_name) . '" '
+                . 'DelLastName_="' . $escape($request->last_name) . '" '
+                . 'DelEmail_="' . $escape($request->email) . '" '
+                . 'DelPhone_="' . $escape($request->phone) . '" '
+                . 'DelLine1_="' . $escape($request->address) . '" '
+                . 'DelLine2_="' . $escape($request->apartment) . '" '
+                . 'DelCity_="' . $escape($request->city) . '" '
+                . 'DelState_="' . $escape($request->state) . '" '
+                . 'DelCountry_="' . $escape($request->country) . '" '
+                . 'DelPostCodePart1_="' . $escape($part1) . '" '
+                . 'DelPostCodePart2_="' . $escape($part2) . '" '
+                . 'OrderDeliveryCompany_="" '
+                . 'NumberOfPanels_="0" '
+                . 'VeluxCode_="' . $escape($veluxCode) . '" '
+                . 'SpecialInstructions_="">';
 
-    // Inject options XML
-    $generated_xml .= $optionsXml;
-
-    $generated_xml .= '</TEDIOrderDetails_Details>';
-}
-
-$generated_xml .= '</TEDIOrderHeader_Details>';
-$generated_xml .= '</TEDISenderInformation_Details>';
-$generated_xml .= '</Transfer>';
-$folder = 'order_xml/' . date('Y/m');
-$backupFolder = 'order_xml_backup/' . date('Y/m');
-// Save into storage/app/public/
-Storage::disk('public')->put($folder . '/' . $file_name, $generated_xml);
-Storage::disk('public')->put($backupFolder . '/' . $file_name, $generated_xml);
-
-// correct path for FTP upload
-$localFile = storage_path('app/public/' . $folder . '/' . $file_name);
-
-if (!file_exists($localFile)) {
-    throw new \Exception("Local XML file not found at: {$localFile}");
-}
-
-// -----------------------------
-// 3. FTP upload (Laravel way)
-// -----------------------------
-
-$uploaded = Storage::disk('ftp_decora')->put(
-    $file_name,
-    file_get_contents($localFile)
-);
-
-if (!$uploaded) {
-    throw new \Exception('FTP upload failed');
-}
-    // ðŸ”¹ XML code remains exactly same as your original
-    // (I did NOT modify anything here)
-
-    /*
-    |--------------------------------------------------------------------------
-    | CALCULATE TOTALS USING CARTSERVICE
-    |--------------------------------------------------------------------------
-    */
-
-    $offerData = $this->resolveOffers($cartItems);
-
-    $offerDiscount = $offerData['discount'];
-    $offers = $offerData['offer'] ? collect([$offerData['offer']]) : collect();
-
-    $couponDiscount = session('coupon.discount',0);
-    $couponCode = session('coupon.code');
-
-    $totals = $this->cartService->calculateTotals(
-        $cartItems,
-        $offerDiscount,
-        $couponDiscount,
-        $prioritySelected ? $priorityValidation['priorityFee'] : 0
-    );
-
-    $subtotal = $totals['cartTotal'];
-    $vatPercent = $totals['vatPercent'];
-    $vatAmount = $totals['vatAmount'];
-    $shipping = $totals['shippingCharge'];
-    $finalTotal = $totals['finalTotal'];
-    $priorityFee = $totals['priorityFee'];
-
-    $totalDiscount = $offerDiscount + $couponDiscount;
-
-    /*
-    |--------------------------------------------------------------------------
-    | CREATE ORDER
-    |--------------------------------------------------------------------------
-    */
-
-    $order = Order::create([
-        'customer_id' => $address->id,
-        'user_id' => $userId,
-        'order_number' => 'ORD-'.time(),
-
-        'subtotal' => $subtotal,
-        'vat_percent' => $vatPercent,
-        'vat_amount' => $vatAmount,
-
-        'total' => $subtotal - $offerDiscount,
-        'shipping' => $shipping,
-
-        'grand_total' => $finalTotal,
-        'priority_service' => $prioritySelected,
-        'priority_fee' => $priorityFee,
-        'priority_dispatch_date' => $prioritySelected ? $priorityValidation['dispatchDate'] : null,
-        'priority_cutoff_met' => $prioritySelected ? $priorityValidation['cutoffMet'] : null,
-
-        'payment_status' => 'paid',
-        'payment_method' => 'stripe',
-        'stripe_payment_id' => $request->payment_intent_id,
- 
-        'coupon_code' => $couponCode,
-        'offer_discount' => $offerDiscount,
-        'offer_id' => json_encode($offers->pluck('id')),
-        'discount_amount' => $totalDiscount,
-    ]);
-
-    /*
-    |--------------------------------------------------------------------------
-    | SAVE ORDER ITEMS
-    |--------------------------------------------------------------------------
-    */
-
-    foreach($cartItems as $item){
-
-        OrderItem::create([
-            'order_id' => $order->id,
-            'product_id' => $item->product_id,
-            'custom_attribute' => json_encode($item->custom_attributes),
-            'quantity' => $item->quantity,
-            'price' => $item->custom_price
-        ]);
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | CLEAR CART
-    |--------------------------------------------------------------------------
-    */
-
-    if(auth()->check()){
-
-        Cart::where('user_id',auth()->id())->delete();
-
-    }else{
-
-        Cart::whereNull('user_id')
-            ->where('session_id',session()->getId())
-            ->delete();
-    }
-
-    CartSession::where(function($q){
-
-        if(auth()->check()){
-            $q->where('user_id',auth()->id());
-        }else{
-            $q->where('session_id',session()->getId());
+            $xml .= $optionsXml;
+            $xml .= '</TEDIOrderDetails_Details>';
         }
 
-    })->update(['recovered'=>1]);
+        $xml .= '</TEDIOrderHeader_Details>';
+        $xml .= '</TEDISenderInformation_Details>';
+        $xml .= '</Transfer>';
 
-    /*
-    |--------------------------------------------------------------------------
-    | COUPON USAGE
-    |--------------------------------------------------------------------------
-    */
+        return $xml;
+    }
 
-    if($couponCode){
+    /**
+     * Split a UK postcode into outward (part 1) and inward (part 2) codes.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function splitUkPostcode(string $postcode): array
+    {
+        $normalized = strtoupper((string) preg_replace('/\s+/', '', trim($postcode)));
 
-        $coupon = \App\Models\Coupon::where('code',$couponCode)->first();
+        if (strlen($normalized) <= 3) {
+            return [$normalized, ''];
+        }
 
-        if($coupon){
+        $formatted = substr($normalized, 0, -3) . ' ' . substr($normalized, -3);
 
-            \DB::table('coupon_usages')->insert([
-                'coupon_id'=>$coupon->id,
-                'user_id'=>auth()->id(),
-                'order_id'=>$order->id,
-                'created_at'=>now()
+        return explode(' ', $formatted, 2);
+    }
+
+    private function sendCheckoutEmails(Order $order, Request $request, ?array $welcomeEmailPayload): void
+    {
+        $customerName = trim($request->first_name . ' ' . $request->last_name);
+
+        if ($welcomeEmailPayload && !empty($welcomeEmailPayload['user']?->email)) {
+            try {
+                Mail::to($welcomeEmailPayload['user']->email)->send(
+                    new WelcomeNewUserMail(
+                        $welcomeEmailPayload['user'],
+                        $welcomeEmailPayload['password'],
+                        $welcomeEmailPayload['offerTitle'],
+                        'No Code Required, Offer will be auto applied'
+                    )
+                );
+            } catch (Throwable $e) {
+                Log::error('Failed to send welcome email after checkout.', [
+                    'order_id' => $order->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        if (!$request->filled('email')) {
+            return;
+        }
+
+        try {
+            $paymentTemplate = EmailTemplateService::render('payment_confirmation', [
+                'order_id' => $order->id,
+                'customer_name' => $customerName,
+                'company_name' => 'Blinds Market',
+                'company_address' => 'London, UK',
             ]);
 
-            $coupon->increment('used_count');
+            if ($paymentTemplate) {
+                Mail::to($request->email)->send(
+                    new DynamicEmail($paymentTemplate['subject'], $paymentTemplate['body'])
+                );
+            }
+
+            $orderTemplate = EmailTemplateService::render('order_confirmation', [
+                'order_id' => $order->id,
+                'customer_name' => $customerName,
+                'company_name' => 'Blinds Market',
+                'company_address' => 'London, UK',
+            ]);
+
+            if ($orderTemplate) {
+                Mail::to($request->email)->send(
+                    new DynamicEmail($orderTemplate['subject'], $orderTemplate['body'])
+                );
+            }
+        } catch (Throwable $e) {
+            Log::error('Failed to send checkout confirmation email.', [
+                'order_id' => $order->id,
+                'error' => $e->getMessage(),
+            ]);
         }
     }
-
-    session()->forget('coupon');
-
-    /*
-    |--------------------------------------------------------------------------
-    | EMAILS
-    |--------------------------------------------------------------------------
-    */
-
-    $template = EmailTemplateService::render('payment_confirmation',[
-        'order_id'=>$order->id,
-        'customer_name'=>$request->first_name.' '.$request->last_name,
-        'company_name'=>"Blinds Market",
-        'company_address'=>"London, UK"
-    ]);
-
-    if($template){
-
-        Mail::to($request->email)->send(
-            new DynamicEmail($template['subject'],$template['body'])
-        );
-    }
-
-    $template1 = EmailTemplateService::render('order_confirmation',[
-        'order_id'=>$order->id,
-        'customer_name'=>$request->first_name.' '.$request->last_name,
-        'company_name'=>"Blinds Market",
-        'company_address'=>"London, UK"
-    ]);
-
-    if($template1){
-
-        Mail::to($request->email)->send(
-            new DynamicEmail($template1['subject'],$template1['body'])
-        );
-    }
-
-    return redirect()->route('checkout.success');
-}
 
     public function success()
     {

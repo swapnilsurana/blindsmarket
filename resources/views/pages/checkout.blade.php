@@ -481,103 +481,107 @@
     }
 
     const btn = document.getElementById("submit");
+    const defaultBtnText = btn.innerText;
     btn.disabled = true;
     btn.innerText = "Processing...";
 
-    let secret = await fetch("/checkout/create-intent", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "X-CSRF-TOKEN": "{{ csrf_token() }}"
-        },
-        body: JSON.stringify({ 
-			amount: "{{ $grandTotal }}",
-			first_name: document.getElementById('firstname').value,
-			last_name: document.getElementById('lastname').value, 
-			phone: document.getElementById('phone').value,
-			zipcode: document.getElementById('code').value,
-			email: document.getElementById('email').value,
-			city: document.getElementById('city').value,
-			country: document.getElementById('country').value,
-			address: document.getElementById('address').value,
-            priority_service: document.getElementById('priority_service')?.checked ? 1 : 0,
-		})
-    }).then(async res => {
-        const data = await res.json();
-        if (!res.ok) {
-            throw new Error(data.message || 'Unable to validate Priority Service.');
+    try {
+        const intentResponse = await fetch("/checkout/create-intent", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "X-CSRF-TOKEN": "{{ csrf_token() }}"
+            },
+            body: JSON.stringify({
+                amount: "{{ $grandTotal }}",
+                first_name: document.getElementById('firstname').value,
+                last_name: document.getElementById('lastname').value,
+                phone: document.getElementById('phone').value,
+                zipcode: document.getElementById('code').value,
+                email: document.getElementById('email').value,
+                city: document.getElementById('city').value,
+                country: document.getElementById('country').value,
+                address: document.getElementById('address').value,
+                priority_service: document.getElementById('priority_service')?.checked ? 1 : 0,
+            })
+        });
+
+        const secret = await intentResponse.json().catch(() => ({}));
+        if (!intentResponse.ok) {
+            throw new Error(secret.message || 'Unable to initialize payment. Please check your details and try again.');
         }
-        return data;
-    });
 
-    console.log("Client Secret:", secret);
+        if (!secret.clientSecret) {
+            throw new Error("Stripe client secret missing!");
+        }
 
-    if (!secret.clientSecret) {
-        alert("Stripe client secret missing!");
+        const result = await stripe.confirmCardPayment(secret.clientSecret, {
+            payment_method: {
+                card: card,
+                billing_details: {
+                    name: document.getElementById('firstname').value + ' ' + document.getElementById('lastname').value
+                }
+            }
+        });
+
+        if (result.error) {
+            throw new Error(result.error.message || "Payment failed. Please try again.");
+        }
+
+        const paymentIntent = result.paymentIntent;
+
+        const formData = new FormData();
+        formData.append('_token', "{{ csrf_token() }}");
+        formData.append('payment_intent_id', paymentIntent.id);
+        formData.append('first_name', document.getElementById('firstname').value);
+        formData.append('last_name', document.getElementById('lastname').value);
+        formData.append('phone', document.getElementById('phone').value);
+        formData.append('zipcode', document.getElementById('code').value);
+        formData.append('email', document.getElementById('email').value);
+        formData.append('city', document.getElementById('city').value);
+        formData.append('country', document.getElementById('country').value);
+        formData.append('address', document.getElementById('address').value);
+        formData.append('total', "{{ $grandTotal }}");
+        formData.append('session_id', "{{ session()->getId() }}");
+        formData.append('priority_service', document.getElementById('priority_service')?.checked ? 1 : 0);
+
+        const processResponse = await fetch("{{ route('checkout.process') }}", {
+            method: "POST",
+            headers: {
+                "Accept": "application/json",
+                "X-CSRF-TOKEN": "{{ csrf_token() }}"
+            },
+            body: formData
+        });
+
+        const contentType = processResponse.headers.get('content-type') || '';
+        const processData = contentType.includes('application/json')
+            ? await processResponse.json().catch(() => ({}))
+            : {};
+
+        if (!processResponse.ok) {
+            const detail = processData.message || 'Unable to finalize your order.';
+            alert(`Your payment succeeded (reference: ${paymentIntent.id}), but there was an issue recording your order: ${detail} Please contact customer support instead of paying again.`);
+            btn.disabled = false;
+            btn.innerText = defaultBtnText;
+            return;
+        }
+
+        if (processData.redirect_url) {
+            window.location.href = processData.redirect_url;
+        } else if (processResponse.redirected && processResponse.url) {
+            window.location.href = processResponse.url;
+        } else {
+            window.location.href = "{{ route('checkout.success') }}";
+        }
+    } catch (err) {
+        console.error("Checkout error:", err);
+        alert(err?.message || "Payment failed. Please try again.");
         btn.disabled = false;
-        btn.innerText = "Pay Now";
-        return;
+        btn.innerText = defaultBtnText;
     }
-
-   
-
-
-   stripe.confirmCardPayment(secret.clientSecret, {
-    payment_method: {
-        card: card,
-        billing_details: {
-            name: document.getElementById('firstname').value+' '+ document.getElementById('lastname').value
-        }
-    }
-})
-.then(result => {
-
-
-    // If Stripe returns an error
-    if (result.error) {
-        alert(result.error.message);
-        btn.disabled = false;
-        btn.innerText = "Pay Now";
-        return;
-    }
-
-    // Payment completed successfully
-    const paymentIntent = result.paymentIntent;
-
-    let formData = new FormData();
-    formData.append('_token', "{{ csrf_token() }}");
-    formData.append('payment_intent_id', paymentIntent.id);
-    formData.append('first_name', document.getElementById('firstname').value);
-    formData.append('last_name', document.getElementById('lastname').value);
-    formData.append('phone', document.getElementById('phone').value);
-    formData.append('zipcode', document.getElementById('code').value);
-    formData.append('email', document.getElementById('email').value);
-    formData.append('city', document.getElementById('city').value);
-    formData.append('country', document.getElementById('country').value);
-    formData.append('address', document.getElementById('address').value);
-    formData.append('total', "{{ $grandTotal }}");
-    formData.append('session_id', "{{ session()->getId() }}");
-    formData.append('priority_service', document.getElementById('priority_service')?.checked ? 1 : 0);
-    fetch("{{ route('checkout.process') }}", {
-        method: "POST",
-        body: formData
-    }).then(async (result) => {
-		console.log(result);
-        if (!result.ok) {
-            const data = await result.json().catch(() => ({}));
-            throw new Error(data.message || 'Unable to place order.');
-        }
-        window.location.href = "/checkout/success";
-    });
-
-})
-.catch(err => {
-    console.log("Stripe exception:", err);
-    alert("Payment failed. Please try again.");
-    btn.disabled = false;
-    btn.innerText = "Pay Now";
 });
-	});
 
 
 </script>
