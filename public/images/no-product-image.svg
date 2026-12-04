@@ -1,0 +1,45 @@
+<svg width="400" height="300" viewBox="0 0 400 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Background -->
+  <rect width="400" height="300" fill="#f8f9fa"/>
+  
+  <!-- Border -->
+  <rect x="1" y="1" width="398" height="298" stroke="#e9ecef" stroke-width="2" fill="none"/>
+  
+  <!-- Image icon -->
+  <g transform="translate(150, 100)">
+    <!-- Mountain/landscape icon -->
+    <path d="M20 80 L40 40 L60 60 L80 20 L100 80 Z" fill="#dee2e6"/>
+    <circle cx="30" cy="30" r="8" fill="#adb5bd"/>
+    
+    <!-- Camera icon overlay -->
+    <g transform="translate(30, 50)">
+      <rect x="0" y="10" width="40" height="25" rx="3" fill="#6c757d"/>
+      <rect x="5" y="5" width="30" height="5" rx="2" fill="#6c757d"/>
+      <circle cx="20" cy="22" r="8" fill="#495057"/>
+      <circle cx="20" cy="22" r="5" fill="#f8f9fa"/>
+    </g>
+  </g>
+  
+  <!-- Text -->
+  <text x="200" y="180" text-anchor="middle" fill="#6c757d" font-family="Arial, sans-serif" font-size="16" font-weight="500">
+    No Image Available
+  </text>
+  
+  <!-- Blinds pattern overlay -->
+  <g opacity="0.1">
+    <line x1="0" y1="20" x2="400" y2="20" stroke="#495057" stroke-width="1"/>
+    <line x1="0" y1="40" x2="400" y2="40" stroke="#495057" stroke-width="1"/>
+    <line x1="0" y1="60" x2="400" y2="60" stroke="#495057" stroke-width="1"/>
+    <line x1="0" y1="80" x2="400" y2="80" stroke="#495057" stroke-width="1"/>
+    <line x1="0" y1="100" x2="400" y2="100" stroke="#495057" stroke-width="1"/>
+    <line x1="0" y1="120" x2="400" y2="120" stroke="#495057" stroke-width="1"/>
+    <line x1="0" y1="140" x2="400" y2="140" stroke="#495057" stroke-width="1"/>
+    <line x1="0" y1="160" x2="400" y2="160" stroke="#495057" stroke-width="1"/>
+    <line x1="0" y1="180" x2="400" y2="180" stroke="#495057" stroke-width="1"/>
+    <line x1="0" y1="200" x2="400" y2="200" stroke="#495057" stroke-width="1"/>
+    <line x1="0" y1="220" x2="400" y2="220" stroke="#495057" stroke-width="1"/>
+    <line x1="0" y1="240" x2="400" y2="240" stroke="#495057" stroke-width="1"/>
+    <line x1="0" y1="260" x2="400" y2="260" stroke="#495057" stroke-width="1"/>
+    <line x1="0" y1="280" x2="400" y2="280" stroke="#495057" stroke-width="1"/>
+  </g>
+</svg>

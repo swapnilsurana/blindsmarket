@@ -1,0 +1,437 @@
+<?php
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Stripe\Stripe;
+use Stripe\PaymentIntent;
+use App\Models\Product;
+use App\Models\Cart;
+use App\Models\User;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\OptionValue;
+use App\Models\OptionType;
+use App\Models\CustomerAddress;
+use Illuminate\Support\Str;
+use App\Services\EmailTemplateService;
+use App\Mail\DynamicEmail;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+
+use Illuminate\Support\Facades\Auth;
+
+class CheckoutController extends Controller
+{
+   
+    public function createPaymentIntent(Request $request)
+    {
+        Stripe::setApiKey(env('STRIPE_SECRET'));
+$country = strtolower(trim($request->country));
+
+$currency = match ($country) {
+    'united kingdom', 'uk', 'england', 'scotland', 'wales' => 'gbp',
+    'ireland', 'republic of ireland'                       => 'eur',
+    default                                                 => 'gbp', // fallback
+};
+        $intent = PaymentIntent::create([
+            'amount' => $request->amount * 100, // amount in paise
+            'currency' => $currency,
+			'description' => 'Order payment for Decora Blinds', // REQUIRED FOR INDIA EXPORTS
+
+           
+			'shipping' => [
+				'name' => $request->first_name . ' ' . $request->last_name,
+				'address' => [
+					'line1' => $request->address,
+					'city' => $request->city,
+					'state' => $request->state,
+					'postal_code' => $request->zipcode,
+					'country' => $request->country, // Example: "IN"
+				],
+			],
+
+			'metadata' => [
+				'customer_email' => $request->email,
+				'customer_phone' => $request->phone,
+			],
+
+			'payment_method_types' => ['card'],
+        ]);
+
+        return response()->json([
+            'clientSecret' => $intent->client_secret
+        ]);
+    }
+
+    public function process(Request $request)
+    {
+       // 1. Validate input
+    $validated = $request->validate([
+        'first_name' => 'required',
+        'last_name' => 'required',
+        'country' => 'required',
+        'address' => 'required',
+        'city' => 'required',
+        'state' => 'nullable',
+        'zipcode' => 'nullable',
+        'phone' => 'nullable',
+        'email' => 'nullable|email',
+        'payment_intent_id' => 'required'
+    ]);
+
+    // 2. Determine user
+    $userId = auth()->check() ? auth()->id() : null;
+
+   if (!auth()->check() && $request->email) {
+
+    $existing = User::where('email', $request->email)->first();
+
+    if ($existing) {
+        // Existing user → log them in
+        Auth::login($existing);
+        $userId = $existing->id;
+
+    } else {
+        // Create new user
+        $user = User::create([
+            'name' => $request->first_name . ' ' . $request->last_name,
+            'email' => $request->email,
+            'password' => bcrypt(Str::random(10)),
+        ]);
+
+        // 🔑 AUTO LOGIN AFTER CREATION
+        Auth::login($user);
+
+        $userId = $user->id;
+    }
+}
+
+    // 3. Create customer address
+    $address = CustomerAddress::create([
+        'user_id' => $userId,
+        'first_name' => $request->first_name,
+        'last_name' => $request->last_name,
+        'email' => $request->email,
+        'phone' => $request->phone,
+        'country' => $request->country,
+        'address' => $request->address,
+        'apartment' => $request->apartment,
+        'city' => $request->city,
+        'state' => $request->state,
+        'zipcode' => $request->zipcode,
+    ]);
+	if (auth()->check()) {
+        // Logged-in user
+        $userId = auth()->id();
+        $cartItems = Cart::with('product')
+            ->where('user_id', $userId)
+            ->get();
+    } else {
+        // Guest user — use session-based cart
+        $sessionId = session()->getId();
+        $cartItems = Cart::with('product')
+            ->whereNull('user_id')
+            ->where('session_id', $sessionId)
+            ->get();
+    }
+   // Calculate totals using DB cart items
+		$subtotal = $cartItems->sum(function ($item) {
+			return $item->custom_price * $item->quantity;
+		});
+$lastOrderId = Order::max('id'); // null if no orders exist
+$lastOrderId = $lastOrderId + 1;
+$file_name = "EDI-EASY02-{$lastOrderId}.xml";
+
+	$total = $subtotal; // add tax/shipping if needed
+	$generated_xml  = "<?xml version='1.0' encoding='utf-8'?>
+<Transfer>";
+$generated_xml .= '<TEDISenderInformation_Details 
+     CompAccCode_="EASY02" 
+        CompanyName_="Fashion Blinds" 
+    FileTransfName_="'.$file_name.'"
+    CreateDate_="' . date('d/m/Y') . '">';
+
+$generated_xml .= '<TEDIOrderHeader_Details 
+    PurchaseOrderNumber_="' . $lastOrderId . '" 
+    PurchaseOrderReference_="ORD-' . $lastOrderId . '">';
+
+foreach ($cartItems as $c) {
+
+    $product = Product::findOrFail($c->product_id);
+
+    // Decode JSON as ARRAY
+    $custom_attributes = $c->custom_attributes;
+	$width = (float) ($custom_attributes['Width'] ?? 0);
+	$drop  = (float) ($custom_attributes['Height'] ?? 0);
+
+	$unit = strtolower($custom_attributes['Unit'] ?? 'mm');
+
+	// convert only if cm
+	if ($unit === 'cm') {
+		$width *= 10;
+		$drop  *= 10;
+	}
+    $measure = (($custom_attributes['Installation Method'] ?? '') === 'recess')
+        ? 'Recess'
+        : 'Blindsize';
+
+    // ---------- OPTIONS ----------
+    $optionsXml = '';
+$selectedOptions = $custom_attributes['Selected Options'] ?? [];
+$categoryId = $product->category_id;
+$optionTypes = OptionType::where('category_id', $categoryId)->get();
+
+foreach ($optionTypes as $type) {
+
+    $optionName = $type->name;
+
+    $optionData = $selectedOptions[$optionName] ?? null;
+
+    /*
+    |--------------------------------------------------------------------------
+    | 1️⃣ ID exists → selected option with code
+    |--------------------------------------------------------------------------
+    */
+    if (!empty($optionData['id'])) {
+
+        $optionValue = OptionValue::find($optionData['id']);
+
+        if (!$optionValue) continue;
+
+        $optionsXml .= '<TEDIOptionList_Details 
+            OptionName_="' . htmlspecialchars($optionName) . '" 
+            Choice_="' . htmlspecialchars($optionData['value']) . '" 
+            ChoiceCode_="' . htmlspecialchars($optionValue->fabric_code) . '" 
+        />';
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | 2️⃣ Name exists but no ID → manual value
+    |--------------------------------------------------------------------------
+    */
+    elseif (!empty($optionData['value'])) {
+
+        $optionsXml .= '<TEDIOptionList_Details 
+            OptionName_="' . htmlspecialchars($optionName) . '" 
+            Choice_="' . htmlspecialchars($optionData['value']) . '" 
+        />';
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | 3️⃣ Not selected → use default
+    |--------------------------------------------------------------------------
+    */
+    else {
+
+        $defaultValue = OptionValue::where('option_type_id', $type->id)
+                        ->where('is_default', 1)
+                        ->first();
+
+        if (!$defaultValue) continue;
+
+        $optionsXml .= '<TEDIOptionList_Details 
+            OptionName_="' . htmlspecialchars($optionName) . '" 
+            Choice_="' . htmlspecialchars($defaultValue->value) . '" 
+            ChoiceCode_="' . htmlspecialchars($defaultValue->fabric_code) . '" 
+        />';
+    }
+}
+
+$zipcode = trim($request->zipcode);
+// remove spaces
+  
+$part1 = substr($zipcode, 0, 3);
+$part2 = substr($zipcode, 3);
+    // ---------- ORDER DETAILS ----------
+    $generated_xml .= '<TEDIOrderDetails_Details 
+        CustomerOrderReference_="EASY02-'.$lastOrderId.'"
+        IsDirectDeliveryBySupplier_="False"
+        MeasureName_="' . $measure . '"
+        MetricMeasurement_="0"
+        BlindTypeDescription_="' . htmlspecialchars($product->short_description) . '"
+        BlindTypeCode_="' . htmlspecialchars($product->blind_type_code) . '"
+        FabricDescription_="' . htmlspecialchars($product->name) . '"
+        FabricCode_="' . htmlspecialchars($product->fabric_code) . '"
+        Width_="' . htmlspecialchars($width ?? 0) . '"
+        Drop_="' . htmlspecialchars($drop ?? 0) . '"
+        WidthDisplay_="' . htmlspecialchars($width ?? 0) . '"
+        DropDisplay_="' . htmlspecialchars($drop ?? 0) . '"
+        NumberOfVanes_="0"
+        Location_=""
+        Quantity_="' . $c->quantity . '"
+        DelFirstName_="' . htmlspecialchars($request->first_name) . '"
+        DelLastName_="' . htmlspecialchars($request->last_name) . '"
+        DelEmail_="' . htmlspecialchars($request->email) . '"
+        DelPhone_="' . htmlspecialchars($request->phone) . '"
+        DelLine1_="' . htmlspecialchars($request->address) . '"
+        DelLine2_="' . htmlspecialchars($request->apartment) . '"
+        DelCity_="' . htmlspecialchars($request->city) . '"
+        DelState_="' . htmlspecialchars($request->state) . '"
+        DelCountry_="' . htmlspecialchars($request->country) . '"
+        DelPostCodePart1_="' . htmlspecialchars($part1) . '"
+		DelPostCodePart2_="' . htmlspecialchars($part2) . '"
+        OrderDeliveryCompany_=""
+        NumberOfPanels_="0"
+        SpecialInstructions_="">';
+
+    // Inject options XML
+    $generated_xml .= $optionsXml;
+
+    $generated_xml .= '</TEDIOrderDetails_Details>';
+}
+
+$generated_xml .= '</TEDIOrderHeader_Details>';
+$generated_xml .= '</TEDISenderInformation_Details>';
+$generated_xml .= '</Transfer>';
+$folder = 'order_xml/' . date('Y/m');
+$backupFolder = 'order_xml_backup/' . date('Y/m');
+
+// Save into storage/app/public/
+Storage::disk('public')->put($folder . '/' . $file_name, $generated_xml);
+Storage::disk('public')->put($backupFolder . '/' . $file_name, $generated_xml);
+
+// correct path for FTP upload
+$localFile = storage_path('app/public/' . $folder . '/' . $file_name);
+
+if (!file_exists($localFile)) {
+    throw new \Exception("Local XML file not found at: {$localFile}");
+}
+// -----------------------------
+// 3. FTP upload
+// -----------------------------
+$ftpConn = ftp_connect('ftp.decora.co.uk');
+if (!$ftpConn) {
+    throw new \Exception('FTP connection failed');
+}
+
+if (!ftp_login($ftpConn, 'EASY02', '1nYJ42zJ')) {
+    ftp_close($ftpConn);
+    throw new \Exception('FTP login failed');
+}
+
+ftp_pasv($ftpConn, true);
+
+// Change directory
+if (!ftp_chdir($ftpConn, '/Edifiles_Test')) {
+    ftp_close($ftpConn);
+    throw new \Exception('FTP directory /Edifiles_Test not found');
+}
+
+// Upload file
+$uploaded = ftp_put(
+    $ftpConn,
+    $file_name,
+    $localFile,
+    FTP_BINARY
+);
+
+ftp_close($ftpConn);
+
+if (!$uploaded) {
+    throw new \Exception('FTP upload failed');
+}
+$vatPercent = 20;
+$vatAmount  = round(($subtotal * $vatPercent) / 100, 2);
+$grandTotal = round($subtotal + $vatAmount, 2);
+    // 5. Create order
+    $order = Order::create([
+    'customer_id'        => $address->id,
+    'user_id'            => $userId,
+    'order_number'       => 'ORD-' . time(),
+
+    'subtotal'           => $subtotal,
+    'vat_percent'        => $vatPercent,
+    'vat_amount'         => $vatAmount, 
+
+    'total'              => $subtotal,     // optional (pre-VAT)
+    'grand_total'        => $grandTotal,    // ✅ FINAL PAYABLE AMOUNT
+
+    'payment_status'     => 'paid',
+    'payment_method'     => 'stripe',
+    'stripe_payment_id'  => $request->payment_intent_id,
+]);
+	//echo "<pre>";print_r($cartItems);echo "</pre>";
+
+    // 6. Save items
+   foreach ($cartItems as $item) {
+		OrderItem::create([
+			'order_id' => $order->id,
+			'product_id' => $item->product_id,
+        'custom_attribute' => json_encode($item->custom_attributes),
+			'quantity' => $item->quantity, // FIXED
+			'price' => $item->custom_price,
+		]);
+	} 
+	if (auth()->check()) {
+
+    // Logged-in user
+    $userId = auth()->id();
+
+    $cartItems = Cart::with('product')
+        ->where('user_id', $userId)
+        ->get();
+
+    // Delete user cart
+    Cart::where('user_id', $userId)->delete();
+
+} else {
+
+    // Guest user — use session-based cart
+    $sessionId = session()->getId();
+
+    $cartItems = Cart::with('product')
+        ->whereNull('user_id')
+        ->where('session_id', $sessionId)
+        ->get();
+
+    // Delete session cart
+    Cart::whereNull('user_id')
+        ->where('session_id', $sessionId)
+        ->delete();
+}
+
+	//print_r($cartItems);
+
+    // 7. Clear cart
+//	session()->forget('cart');
+	$template = EmailTemplateService::render('payment_confirmation', [
+		'order_id' => $order->id,
+		'customer_name' => $request->first_name.' '.$request->last_name,
+		'company_name' => "Blinds Market",
+		'company_address'=> "London, UK"
+	]);
+
+	if ($template) {
+		Mail::to($request->email)->send(
+			new DynamicEmail($template['subject'], $template['body'])
+		);
+	}
+	$template1 = EmailTemplateService::render('order_confirmation', [
+		'order_id' => $order->id,
+		'customer_name' => $request->first_name.' '.$request->last_name,
+		'company_name' => "Blinds Market",
+		'company_address'=> "London, UK"
+	]);
+
+	if ($template1) {
+		Mail::to($request->email)->send(
+			new DynamicEmail($template['subject'], $template['body'])
+		);
+	}
+
+    return redirect()->route('checkout.success');
+    }
+
+    public function success()
+    {
+        return view('pages.checkout-success');
+    }
+
+    public function failure()
+    {
+        return view('pages.checkout-failed');
+    }
+}
+

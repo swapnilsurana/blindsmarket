@@ -1,0 +1,57 @@
+<?php
+namespace App\Models;
+use Illuminate\Database\Eloquent\Model;
+class Order extends Model
+{
+    protected $fillable = [
+          'customer_id',
+    'user_id',
+    'order_number',
+    'subtotal',
+    'vat_percent',
+    'vat_amount',
+    'total',
+    'grand_total',
+    'payment_status','shipping',
+    'payment_method',
+    'stripe_payment_id',	'coupon_code','discount_amount','offer_id','offer_discount',
+    'priority_service','priority_fee','priority_dispatch_date','priority_cutoff_met'
+
+    ];
+
+    protected $casts = [
+        'priority_service' => 'boolean',
+        'priority_fee' => 'decimal:2',
+        'priority_dispatch_date' => 'date',
+        'priority_cutoff_met' => 'boolean',
+    ];
+
+    public function items()
+    {
+        return $this->hasMany(OrderItem::class);
+    }
+
+    public function customer()
+    {
+        return $this->belongsTo(Customer::class);
+    }
+	public function customerAddress()
+	{
+		return $this->belongsTo(
+			CustomerAddress::class,
+			'customer_id', // Foreign key on orders table
+			'id'           // Primary key on customer_addresses table
+		);
+	}
+	public function getAppliedOffersAttribute()
+{
+    if (!$this->offer_id) {
+        return collect();
+    }
+
+    $ids = json_decode($this->offer_id, true);
+
+    return Offer::whereIn('id', $ids)->get();
+}
+
+}

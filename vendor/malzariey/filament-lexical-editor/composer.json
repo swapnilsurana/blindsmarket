@@ -1,0 +1,56 @@
+{
+    "name": "malzariey/filament-lexical-editor",
+    "description": "Implementation of meta's lexical editor in FilamentPHP, a modern, extensible text editor framework.",
+    "keywords": [
+        "malzariey",
+        "laravel",
+        "lexical",
+        "filaemntPHP",
+        "editor",
+        "text-editor",
+        "rich-text",
+        "filament-lexical-editor"
+    ],
+    "homepage": "https://github.com/malzariey/filament-lexical-editor",
+    "support": {
+        "issues": "https://github.com/malzariey/filament-lexical-editor/issues",
+        "source": "https://github.com/malzariey/filament-lexical-editor"
+    },
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Majid Al Zariey",
+            "email": "malzariey@hajarco.com",
+            "role": "Developer"
+        }
+    ],
+    "require": {
+        "php": "^8.1",
+        "filament/filament": "^4.0"
+    },
+    "require-dev": {
+
+    },
+    "autoload": {
+        "psr-4": {
+            "Malzariey\\FilamentLexicalEditor\\": "src/"
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true,
+            "phpstan/extension-installer": true
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Malzariey\\FilamentLexicalEditor\\FilamentLexicalEditorServiceProvider"
+            ]
+
+        }
+    },
+    "minimum-stability": "beta",
+    "prefer-stable": true
+}

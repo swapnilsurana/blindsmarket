@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Layer_2" data-name="Layer 2" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 142.73 142.73">
+  <defs>
+    <style>
+      .cls-1, .cls-2, .cls-3, .cls-4, .cls-5, .cls-6 {
+        fill: none;
+      }
+
+      .cls-7, .cls-8 {
+        fill: #fff;
+      }
+
+      .cls-7, .cls-2, .cls-3, .cls-6 {
+        stroke-miterlimit: 10;
+      }
+
+      .cls-7, .cls-3 {
+        stroke: #878787;
+        stroke-width: .57px;
+      }
+
+      .cls-9 {
+        fill: #ea2127;
+      }
+
+      .cls-10 {
+        fill: #dceff6;
+        stroke: #000;
+        stroke-linejoin: round;
+        stroke-width: 5px;
+      }
+
+      .cls-2 {
+        stroke-width: 2.5px;
+      }
+
+      .cls-2, .cls-6 {
+        stroke: #ea2127;
+      }
+
+      .cls-4 {
+        stroke: #54616c;
+      }
+
+      .cls-5 {
+        clip-path: url(#clippath);
+      }
+
+      .cls-6 {
+        stroke-dasharray: 0 0 0 0 0 0 2 2 2 2 2 2;
+        stroke-width: 2px;
+      }
+    </style>
+    <clipPath id="clippath">
+      <circle class="cls-1" cx="71.37" cy="71.37" r="70.87"/>
+    </clipPath>
+  </defs>
+  <g id="Layer_1-2" data-name="Layer 1">
+    <g>
+      <g class="cls-5">
+        <g>
+          <polygon class="cls-7" points="-196.65 -875.8 271.06 -875.8 738.78 -875.8 738.78 306.84 271.06 306.84 -196.65 306.84 -664.37 306.84 -664.37 -875.8 -196.65 -875.8"/>
+          <g>
+            <rect class="cls-7" x="-482.55" y="-788.56" width="1134.09" height="927.31"/>
+            <g>
+              <g>
+                <rect class="cls-8" x="25.13" y="83.76" width="121.45" height="42.93" rx="8.5" ry="8.5"/>
+                <rect class="cls-3" x="25.13" y="83.76" width="121.45" height="42.93" rx="8.5" ry="8.5"/>
+              </g>
+              <g>
+                <rect class="cls-8" x="-77.71" y="91.48" width="188.57" height="27.5" rx="8.5" ry="8.5"/>
+                <rect class="cls-3" x="-77.71" y="91.48" width="188.57" height="27.5" rx="8.5" ry="8.5"/>
+              </g>
+            </g>
+            <g>
+              <rect class="cls-10" x="-377.86" y="-683.88" width="924.72" height="717.94"/>
+              <polygon class="cls-7" points="581.75 68.95 -412.76 68.95 -377.86 34.06 546.86 34.06 581.75 68.95"/>
+            </g>
+          </g>
+        </g>
+        <line class="cls-6" x1="85.1" y1="83.76" x2="58.11" y2="83.76"/>
+        <line class="cls-6" x1="85.05" y1="31.74" x2="58.06" y2="31.74"/>
+        <g>
+          <line class="cls-2" x1="71.37" y1="74.94" x2="71.37" y2="40.56"/>
+          <polygon class="cls-9" points="71.37 83.76 76.45 71.33 71.37 74.28 66.29 71.33 71.37 83.76"/>
+          <polygon class="cls-9" points="71.37 31.74 76.45 44.17 71.37 41.22 66.29 44.17 71.37 31.74"/>
+        </g>
+      </g>
+      <circle class="cls-4" cx="71.37" cy="71.37" r="70.87"/>
+    </g>
+  </g>
+</svg>

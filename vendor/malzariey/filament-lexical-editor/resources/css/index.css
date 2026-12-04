@@ -1,0 +1,6 @@
+@import "tailwindcss" source(none);
+@import "@melloware/coloris/dist/coloris.css";
+@import "./editor.css";
+
+@reference '../../../vendor/filament/filament/resources/css/index.css';
+@source '../views/**'
