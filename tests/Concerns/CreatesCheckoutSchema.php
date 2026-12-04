@@ -30,6 +30,7 @@ trait CreatesCheckoutSchema
             'option_values',
             'option_types',
             'price_tables',
+            'category_tag',
             'product_tag',
             'tags',
             'products',
@@ -58,6 +59,12 @@ trait CreatesCheckoutSchema
             $table->string('name');
             $table->string('slug')->nullable();
             $table->unsignedBigInteger('parent_id')->nullable();
+            $table->string('image')->nullable();
+            $table->string('icon')->nullable();
+            $table->string('heading')->nullable();
+            $table->string('sub_heading')->nullable();
+            $table->text('short_description')->nullable();
+            $table->longText('description')->nullable();
             $table->boolean('active')->default(true);
             $table->boolean('status')->default(true);
             $table->string('markup_type')->nullable();
@@ -66,6 +73,12 @@ trait CreatesCheckoutSchema
             $table->integer('priority_max_qty')->default(10);
             $table->string('priority_group_name')->nullable();
             $table->timestamps();
+        });
+
+        Schema::create('category_tag', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('category_id');
+            $table->unsignedBigInteger('tag_id');
         });
 
         Schema::create('products', function (Blueprint $table) {
@@ -203,6 +216,10 @@ trait CreatesCheckoutSchema
             $table->decimal('offer_discount', 10, 2)->default(0);
             $table->text('offer_id')->nullable();
             $table->decimal('discount_amount', 10, 2)->default(0);
+            $table->string('decora_status')->nullable();
+            $table->string('decora_xml_file')->nullable();
+            $table->timestamp('decora_sent_at')->nullable();
+            $table->text('decora_error')->nullable();
             $table->timestamps();
         });
 
@@ -308,6 +325,9 @@ trait CreatesCheckoutSchema
             $table->id();
             $table->string('contact_email')->nullable();
             $table->string('contact_phone')->nullable();
+            $table->string('copyright_text')->nullable();
+            $table->string('powered_by_text')->nullable();
+            $table->string('powered_by_logo')->nullable();
             $table->timestamps();
         });
 

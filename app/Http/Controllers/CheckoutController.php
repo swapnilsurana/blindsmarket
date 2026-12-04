@@ -507,8 +507,20 @@ $currency = match ($country) {
             Storage::disk('public')->put($localPath, $generatedXml);
             Storage::disk('public')->put("{$backupFolder}/{$fileName}", $generatedXml);
 
+            $order->update([
+                'decora_status' => 'queued',
+                'decora_xml_file' => $fileName,
+                'decora_error' => null,
+            ]);
+
             SendOrderXmlToDecora::dispatch($order->id, $localPath, $fileName)->afterCommit();
         } catch (Throwable $e) {
+            $order->update([
+                'decora_status' => 'failed',
+                'decora_xml_file' => $fileName,
+                'decora_error' => $e->getMessage(),
+            ]);
+
             Log::error('Failed to generate or queue Decora order XML.', [
                 'order_id' => $order->id,
                 'local_path' => $localPath,

@@ -2,9 +2,11 @@
 
 namespace App\Jobs;
 
+use App\Models\Order;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Throwable;
@@ -70,7 +72,20 @@ class SendOrderXmlToDecora implements ShouldQueue
                 'local_path' => $this->localPath,
                 'remote_file_name' => $this->remoteFileName,
             ]);
+
+            $this->updateOrderDecoraStatus([
+                'decora_status' => 'sent',
+                'decora_xml_file' => $this->remoteFileName,
+                'decora_sent_at' => now(),
+                'decora_error' => null,
+            ]);
         } catch (Throwable $e) {
+            $this->updateOrderDecoraStatus([
+                'decora_status' => 'retrying',
+                'decora_xml_file' => $this->remoteFileName,
+                'decora_error' => $e->getMessage(),
+            ]);
+
             Log::error('Failed to upload Decora order XML via SFTP.', [
                 'order_id' => $this->orderId,
                 'local_path' => $this->localPath,
@@ -86,11 +101,36 @@ class SendOrderXmlToDecora implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
+        $this->updateOrderDecoraStatus([
+            'decora_status' => 'failed',
+            'decora_xml_file' => $this->remoteFileName,
+            'decora_error' => $exception?->getMessage(),
+        ]);
+
         Log::critical('Decora SFTP upload permanently failed after all retries.', [
             'order_id' => $this->orderId,
             'local_path' => $this->localPath,
             'remote_file_name' => $this->remoteFileName,
             'error' => $exception?->getMessage(),
         ]);
+    }
+
+    /**
+     * Persist Decora SFTP status back onto the Order record when the orders table is present.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    protected function updateOrderDecoraStatus(array $attributes): void
+    {
+        try {
+            if (Schema::hasTable('orders') && Schema::hasColumn('orders', 'decora_status')) {
+                Order::where('id', $this->orderId)->update($attributes);
+            }
+        } catch (Throwable $e) {
+            Log::warning('Unable to update Order Decora status.', [
+                'order_id' => $this->orderId,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 }

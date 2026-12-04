@@ -6,6 +6,8 @@ use App\Filament\Resources\Categories\Pages\CreateCategory;
 use App\Filament\Resources\Categories\Pages\EditCategory;
 use App\Filament\Resources\Categories\Pages\ListCategories;
 use App\Filament\Resources\Categories\Pages\ViewCategory;
+use App\Filament\Resources\Categories\RelationManagers\OptionTypesRelationManager;
+use App\Filament\Resources\Categories\RelationManagers\PriceTablesRelationManager;
 use App\Filament\Resources\Categories\Schemas\CategoryForm;
 use App\Filament\Resources\Categories\Schemas\CategoryInfolist;
 use App\Filament\Resources\Categories\Tables\CategoriesTable;
@@ -46,7 +48,8 @@ protected static string|UnitEnum|null $navigationGroup = 'Catalogue';
     public static function getRelations(): array
     {
         return [
-            //
+            OptionTypesRelationManager::class,
+            PriceTablesRelationManager::class,
         ];
     }
     protected static bool $isGloballySearchable = true;

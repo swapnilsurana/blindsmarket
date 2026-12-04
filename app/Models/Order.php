@@ -15,7 +15,8 @@ class Order extends Model
     'payment_status','shipping',
     'payment_method',
     'stripe_payment_id',	'coupon_code','discount_amount','offer_id','offer_discount',
-    'priority_service','priority_fee','priority_dispatch_date','priority_cutoff_met'
+    'priority_service','priority_fee','priority_dispatch_date','priority_cutoff_met',
+    'decora_status','decora_xml_file','decora_sent_at','decora_error',
 
     ];
 
@@ -24,6 +25,7 @@ class Order extends Model
         'priority_fee' => 'decimal:2',
         'priority_dispatch_date' => 'date',
         'priority_cutoff_met' => 'boolean',
+        'decora_sent_at' => 'datetime',
     ];
 
     public function items()

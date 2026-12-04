@@ -64,13 +64,18 @@ public function getAllChildrenIds()
 }
 public static function formattedList()
 {
-    $items = self::orderBy('name')->get();
+    $items = self::orderBy('name')->get(['id', 'name', 'parent_id']);
+    $visited = [];
 
-    $build = function ($parentId = null, $depth = 0) use (&$build, $items) {
+    $build = function ($parentId = null, $depth = 0) use (&$build, $items, &$visited) {
         $output = [];
 
         foreach ($items->where('parent_id', $parentId) as $cat) {
-            $indent = str_repeat('â€” ', $depth); // Indentation
+            if (isset($visited[$cat->id])) {
+                continue;
+            }
+            $visited[$cat->id] = true;
+            $indent = str_repeat('— ', $depth);
             $output[$cat->id] = $indent . $cat->name;
             $output += $build($cat->id, $depth + 1);
         }
@@ -85,14 +90,86 @@ public function priceTables()
 {
     return $this->hasMany(\App\Models\PriceTable::class);
 }
+
+/**
+ * Lightweight SQL summary of active price tables (own or inherited up to $maxDepth).
+ */
+public function getPriceTableSummary(int $maxDepth = 3): \Illuminate\Support\Collection
+{
+    $ownCount = \App\Models\PriceTable::where('category_id', $this->id)
+        ->where('is_active', 1)
+        ->count();
+
+    if ($ownCount > 0) {
+        return collect([[
+            'category_id' => $this->id,
+            'label' => $this->name,
+            'total_rows' => $ownCount,
+            'groups' => $this->summarizeCategoryPriceGroups($this->id),
+        ]]);
+    }
+
+    return $this->collectChildPriceSummary($this->id, 1, $maxDepth, [$this->id => true]);
+}
+
+protected function summarizeCategoryPriceGroups(int $categoryId): \Illuminate\Support\Collection
+{
+    $grammar = \Illuminate\Support\Facades\DB::connection()->getQueryGrammar();
+    $dropCol = $grammar->wrap('drop');
+    $widthCol = $grammar->wrap('width');
+
+    return \Illuminate\Support\Facades\DB::table('price_tables')
+        ->selectRaw("COALESCE(price_group, '') as price_group, COALESCE(system_type, '') as system_type, COUNT(*) as row_count, MIN(price) as min_price, MAX(price) as max_price, MIN({$widthCol}) as min_width, MAX({$widthCol}) as max_width, MIN({$dropCol}) as min_drop, MAX({$dropCol}) as max_drop, SUM(CASE WHEN {$widthCol} IS NULL AND {$dropCol} IS NULL THEN 1 ELSE 0 END) as kit_rows")
+        ->where('category_id', $categoryId)
+        ->where('is_active', 1)
+        ->groupBy('price_group', 'system_type')
+        ->orderBy('price_group')
+        ->orderBy('system_type')
+        ->get();
+}
+
+protected function collectChildPriceSummary(int $parentId, int $level, int $maxDepth, array $visited): \Illuminate\Support\Collection
+{
+    if ($level > $maxDepth) {
+        return collect();
+    }
+
+    $children = self::where('parent_id', $parentId)->get(['id', 'name', 'parent_id']);
+    $results = collect();
+
+    foreach ($children as $child) {
+        if (isset($visited[$child->id])) {
+            continue;
+        }
+        $visited[$child->id] = true;
+
+        $count = \App\Models\PriceTable::where('category_id', $child->id)
+            ->where('is_active', 1)
+            ->count();
+
+        if ($count > 0) {
+            $results->push([
+                'category_id' => $child->id,
+                'label' => $child->name . ' (Level ' . $level . ' Inherited)',
+                'total_rows' => $count,
+                'groups' => $this->summarizeCategoryPriceGroups($child->id),
+            ]);
+        } else {
+            $results = $results->merge(
+                $this->collectChildPriceSummary($child->id, $level + 1, $maxDepth, $visited)
+            );
+        }
+    }
+
+    return $results;
+}
+
 public function getInheritedPriceTables(int $maxDepth = 3)
 {
-    // Safety: max depth must be >= 1
     if ($maxDepth < 1) {
         return collect();
     }
 
-    // Case 1: Category has its own active price tables
     $ownTables = $this->priceTables()
         ->where('is_active', 1)
         ->get();
@@ -106,32 +183,35 @@ public function getInheritedPriceTables(int $maxDepth = 3)
         ]);
     }
 
-    // Case 2: Traverse children (up to max depth)
-    $childTables = $this->collectChildPriceTables($this, 1, $maxDepth);
+    $visited = [$this->id => true];
+    $childTables = $this->collectChildPriceTables($this, 1, $maxDepth, $visited);
 
     return $childTables instanceof \Illuminate\Support\Collection
         ? $childTables
-        : collect(); // FINAL SAFETY NET
+        : collect();
 }
 
 
 /**
  * Recursive child price collector
  */
-protected function collectChildPriceTables($category, int $level, int $maxDepth)
+protected function collectChildPriceTables($category, int $level, int $maxDepth, array &$visited = [])
 {
     if ($level > $maxDepth) {
         return collect();
     }
 
-    return $category->children()
+    return self::where('parent_id', $category->id)
         ->with(['priceTables' => function ($q) {
             $q->where('is_active', 1);
         }])
         ->get()
-        ->flatMap(function ($child) use ($level, $maxDepth) {
+        ->flatMap(function ($child) use ($level, $maxDepth, &$visited) {
+            if (isset($visited[$child->id])) {
+                return [];
+            }
+            $visited[$child->id] = true;
 
-            // If this child has prices â†’ return them
             if ($child->priceTables->isNotEmpty()) {
                 return [[
                     'label'  => $child->name . ' (Level ' . $level . ' Inherited)',
@@ -139,8 +219,7 @@ protected function collectChildPriceTables($category, int $level, int $maxDepth)
                 ]];
             }
 
-            // Else â†’ go deeper
-            return $this->collectChildPriceTables($child, $level + 1, $maxDepth);
+            return $this->collectChildPriceTables($child, $level + 1, $maxDepth, $visited);
         });
 }
 public function tags()

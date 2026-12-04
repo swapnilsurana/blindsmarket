@@ -14,12 +14,12 @@ use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\Placeholder;
 use Filament\Schemas\Components\View;
-use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Radio;
-use Filament\Forms\Components\MultiSelect;
 
 use App\Models\Category;
-use App\Models\Tag;
+use App\Models\OptionType;
+use App\Models\OptionValue;
+use App\Models\Product;
 
 class CategoryForm
 {
@@ -120,35 +120,36 @@ class CategoryForm
 							->default('all')
 							->reactive()
 							->visible(fn ($get) => !empty($get('tags'))) // show only if tags selected
-							->dehydrated(),
+							->dehydrated(false),
 
-						MultiSelect::make('selected_products')
-    ->label('Select Products')
-    ->options(function ($record) {
+						Select::make('selected_products')
+                            ->label('Select Products')
+                            ->multiple()
+                            ->searchable()
+                            ->getSearchResultsUsing(function (string $search, $record) {
+                                if (!$record) {
+                                    return [];
+                                }
 
-        if (!$record) {
-            return [];
-        }
+                                $categoryIds = Category::where('parent_id', $record->id)
+                                    ->pluck('id')
+                                    ->push($record->id);
 
-        // Check direct products
-        $products = $record->products()->pluck('name', 'id');
-
-        if ($products->isNotEmpty()) {
-            return $products->toArray();
-        }
-
-        // If no direct products â†’ get child category products
-        $childCategoryIds = \App\Models\Category::where('parent_id', $record->id)
-            ->pluck('id');
-
-        return \App\Models\Product::whereIn('category_id', $childCategoryIds)
-            ->pluck('name', 'id')
-            ->toArray();
-    })
-    ->visible(fn ($get) =>
-        !empty($get('tags')) && $get('apply_tags_to') === 'selected'
-    )
-    ->dehydrated(),
+                                return Product::whereIn('category_id', $categoryIds)
+                                    ->where('name', 'like', "%{$search}%")
+                                    ->limit(50)
+                                    ->pluck('name', 'id')
+                                    ->toArray();
+                            })
+                            ->getOptionLabelsUsing(function (array $values): array {
+                                return Product::whereIn('id', $values)
+                                    ->pluck('name', 'id')
+                                    ->toArray();
+                            })
+                            ->visible(fn ($get) =>
+                                !empty($get('tags')) && $get('apply_tags_to') === 'selected'
+                            )
+                            ->dehydrated(false),
 
                         ]),
 
@@ -176,48 +177,16 @@ class CategoryForm
                                 ];
                             }
 
+                            $optionTypeCount = OptionType::where('category_id', $record->id)->count();
+                            $optionValueCount = OptionValue::whereHas('optionType', function ($q) use ($record) {
+                                $q->where('category_id', $record->id);
+                            })->count();
+
                             return [
-
-                                Repeater::make('optionTypes')
-                                    ->relationship('optionTypes')
-                                    ->label('Option Types')
-                                    ->addable(false)
-                                    ->deletable(false)
-                                    ->reorderable(false)
-                                    ->cloneable(false)
-                                    ->schema([
-
-                                        TextInput::make('name')
-                                            ->disabled(),
-
-                                        Select::make('type')
-                                            ->options([
-                                                'manual' => 'Manual',
-                                                'motor'  => 'Motor',
-                                            ])
-                                            ->disabled(),
-
-                                        Toggle::make('show_on_product_detail'),
-
-                                        Toggle::make('show_image'),
-
-                                        Toggle::make('can_be_updated'),
-
-                                        Repeater::make('values')
-                                            ->relationship('values')
-                                            ->label('Option Values')
-                                            ->addable(false)
-                                            ->deletable(false)
-                                            ->reorderable(false)
-                                            ->cloneable(false)
-                                            ->schema([
-                                                TextInput::make('value')->disabled(),
-                                                Toggle::make('is_default'),
-                                                Toggle::make('show_in_options'),
-                                            ])
-                                            ->columns(3),
-                                    ])
-                                    ->columns(2),
+                                Placeholder::make('non_fabric_options_summary')
+                                    ->label('Option Types & Values')
+                                    ->content("This category has {$optionTypeCount} option type(s) and {$optionValueCount} option value(s). Manage them in the paginated Option Types tab below the form.")
+                                    ->columnSpanFull(),
                             ];
                         }),
 
