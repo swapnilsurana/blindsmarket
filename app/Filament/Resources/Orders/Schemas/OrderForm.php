@@ -72,6 +72,7 @@ class OrderForm
                                 }
 
                                 return match ($record->decora_status) {
+                                    'acknowledged' => 'Acknowledged by Decora' . ($record->decora_acknowledged_at ? ' (' . $record->decora_acknowledged_at->format('Y-m-d H:i:s') . ')' : ''),
                                     'sent' => 'Sent to Decora' . ($record->decora_sent_at ? ' (' . $record->decora_sent_at->format('Y-m-d H:i:s') . ')' : ''),
                                     'queued' => 'Queued for SFTP upload',
                                     'retrying' => 'Retrying SFTP upload',
@@ -102,6 +103,14 @@ class OrderForm
 
                                 return 'File not found';
                             }),
+
+                        Placeholder::make('decora_order_no_display')
+                            ->label('Decora Order No(s)')
+                            ->content(fn ($record): string => $record?->decora_order_no ?: '-'),
+
+                        Placeholder::make('decora_acknowledgements_display')
+                            ->label('Order Acknowledgements')
+                            ->content(fn ($record) => \App\Filament\Resources\Orders\OrderResource::formatDecoraAcknowledgementsHtml($record)),
 
                         Placeholder::make('decora_error_display')
                             ->label('Last SFTP Error')

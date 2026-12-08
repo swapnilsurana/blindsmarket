@@ -16,7 +16,7 @@ class Order extends Model
     'payment_method',
     'stripe_payment_id',	'coupon_code','discount_amount','offer_id','offer_discount',
     'priority_service','priority_fee','priority_dispatch_date','priority_cutoff_met',
-    'decora_status','decora_xml_file','decora_sent_at','decora_error',
+    'decora_status','decora_xml_file','decora_order_no','decora_sent_at','decora_acknowledged_at','decora_error',
 
     ];
 
@@ -26,11 +26,17 @@ class Order extends Model
         'priority_dispatch_date' => 'date',
         'priority_cutoff_met' => 'boolean',
         'decora_sent_at' => 'datetime',
+        'decora_acknowledged_at' => 'datetime',
     ];
 
     public function items()
     {
         return $this->hasMany(OrderItem::class);
+    }
+
+    public function decoraAcknowledgements()
+    {
+        return $this->hasMany(DecoraOrderAcknowledgement::class);
     }
 
     public function user()

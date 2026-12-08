@@ -12,6 +12,7 @@ use App\Filament\Resources\Orders\Tables\OrdersTable;
 use App\Jobs\SendOrderXmlToDecora;
 use App\Models\Order;
 use App\Services\DecoraEdiXmlBuilder;
+use App\Services\DecoraOrderAcknowledgementService;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -20,6 +21,8 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\HtmlString;
 use Throwable;
 
 class OrderResource extends Resource
@@ -106,6 +109,77 @@ protected static ?int $navigationSort = 50;
                     ->success()
                     ->send();
             });
+    }
+
+    public static function makeFetchAcknowledgementsAction(): Action
+    {
+        return Action::make('fetchDecoraAcknowledgements')
+            ->label('Fetch Acknowledgements')
+            ->icon('heroicon-o-arrow-down-tray')
+            ->color('info')
+            ->action(function (): void {
+                try {
+                    $summary = app(DecoraOrderAcknowledgementService::class)->sync();
+                } catch (Throwable $e) {
+                    Notification::make()
+                        ->title('Failed to fetch Decora acknowledgements')
+                        ->body($e->getMessage())
+                        ->danger()
+                        ->send();
+
+                    return;
+                }
+
+                $body = "Checked {$summary['checked']} file(s): {$summary['downloaded']} downloaded, {$summary['matched']} matched, {$summary['skipped']} skipped.";
+                if ($summary['errors'] !== []) {
+                    $body .= ' Errors: ' . implode(' | ', $summary['errors']);
+                }
+
+                $notification = Notification::make()
+                    ->title('Decora acknowledgements synced')
+                    ->body($body);
+
+                if ($summary['errors'] !== []) {
+                    $notification->warning();
+                } else {
+                    $notification->success();
+                }
+
+                $notification->send();
+            });
+    }
+
+    public static function formatDecoraAcknowledgementsHtml(?Order $record): HtmlString|string
+    {
+        if (! $record) {
+            return 'N/A';
+        }
+
+        $acknowledgements = $record->decoraAcknowledgements()
+            ->orderByDesc('downloaded_at')
+            ->get();
+
+        if ($acknowledgements->isEmpty()) {
+            return 'Not received yet';
+        }
+
+        $items = [];
+        foreach ($acknowledgements as $ack) {
+            $orderNo = e($ack->decora_order_no ?: 'N/A');
+            $required = $ack->required_date ? ' | Required: ' . e($ack->required_date->format('Y-m-d')) : '';
+            $fileName = e($ack->remote_file_name);
+
+            if ($ack->local_path && Storage::disk('public')->exists($ack->local_path)) {
+                $url = e(asset("storage/{$ack->local_path}"));
+                $link = "<a href='{$url}' target='_blank' class='text-primary-600 underline' style='color:blue; text-decoration:underline;'>{$fileName}</a>";
+            } else {
+                $link = $fileName;
+            }
+
+            $items[] = "<div><strong>Decora Order #{$orderNo}</strong>{$required} — {$link}</div>";
+        }
+
+        return new HtmlString(implode('', $items));
     }
 
     public static function getPages(): array

@@ -104,8 +104,9 @@ SFTP_DECORA_HOST=sftp.decora.co.uk
 SFTP_DECORA_PORT=22
 SFTP_DECORA_USERNAME=EASY02
 SFTP_DECORA_PASSWORD="your-sftp-password"
-# Use /EDIFiles_test during Decora testing; switch to /EDIFiles once Decora enables live folders
-SFTP_DECORA_ROOT=/EDIFiles_test
+# Live Decora folders (/EDIFiles for order uploads, /orderAcknowledgements for downloads); use /EDIFiles_test only during testing
+SFTP_DECORA_ROOT=/EDIFiles
+SFTP_DECORA_ACK_ROOT=/orderAcknowledgements
 ```
 
 ### Queue Worker & SFTP Verification
@@ -133,22 +134,50 @@ stdout_logfile=/path/to/production/storage/logs/worker.log
 ```
 
 or a **1-minute Cron job** (for cPanel/WHM without Supervisor):
+for stage:
+```bash
+(crontab -u blindsmarketco -l 2>/dev/null; echo "* * * * * cd /home/blindsmarketco/public_html/stage && /bin/flock -n /tmp/blindsmarket-stage-queue.lock /usr/local/bin/php artisan queue:work database --stop-when-empty --tries=5 >> /home/blindsmarketco/public_html/stage/storage/logs/worker.log 2>&1") | crontab -u blindsmarketco -
+chown -R blindsmarketco:blindsmarketco /home/blindsmarketco/public_html/stage/storage /home/blindsmarketco/public_html/stage/bootstrap/cache
+rm -f /tmp/blindsmarket-stage-queue.lock
+crontab -u blindsmarketco -l
+```
 
 ```bash
 * * * * * flock -n /tmp/blindsmarket-queue.lock php /path/to/production/artisan queue:work database --stop-when-empty --tries=5 >> /path/to/production/storage/logs/worker.log 2>&1
 ```
+
+for production:
+```bash
+(crontab -u blindsmarketco -l 2>/dev/null; echo "* * * * * cd /home/blindsmarketco/production && /bin/flock -n /tmp/blindsmarket-prod-queue.lock /usr/local/bin/php artisan queue:work database --stop-when-empty --tries=5 >> /home/blindsmarketco/production/storage/logs/worker.log 2>&1") | crontab -u blindsmarketco -
+chown -R blindsmarketco:blindsmarketco /home/blindsmarketco/production/storage /home/blindsmarketco/production/bootstrap/cache
+rm -f /tmp/blindsmarket-prod-queue.lock
+crontab -u blindsmarketco -l
+```
+
+```bash
+* * * * * flock -n /tmp/blindsmarket-queue.lock php /path/to/production/artisan queue:work database --stop-when-empty --tries=5 >> /path/to/production/storage/logs/worker.log 2>&1
+```
+To verify it runs automatically after 1 minute:
+```bash
+tail -n 30 /home/blindsmarketco/production/storage/logs/worker.log
+```
+
 
 to flush all currently queued jobs right now:
 ```bash
 php artisan queue:work database --stop-when-empty --tries=5
 ```
 
-Smoke-test Decora SFTP connectivity and inspect failed jobs anytime with:
+Smoke-test Decora SFTP connectivity, fetch acknowledgements, and inspect failed jobs anytime with:
 
 ```bash
 php artisan tinker --execute="dump(Storage::disk('sftp_decora')->files('/'));"
+php artisan tinker --execute="dump(Storage::disk('sftp_decora_acknowledgements')->files('/'));"
+php artisan decora:fetch-acknowledgements
 php artisan queue:failed
 ```
+
+To sync order acknowledgements automatically every 10 minutes via Laravel's scheduler (`routes/console.php`), ensure `* * * * * cd /path/to/app && php artisan schedule:run >> /dev/null 2>&1` is configured in cron.
 
 See [docs/sftp-fulfillment-migration.md](docs/sftp-fulfillment-migration.md) for full architecture and troubleshooting details.
 

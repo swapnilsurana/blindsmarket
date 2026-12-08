@@ -74,10 +74,12 @@ class SendOrderXmlToDecoraJobTest extends TestCase
 
         $this->assertArrayNotHasKey('ftp_decora', $disks);
         $this->assertArrayHasKey('sftp_decora', $disks);
+        $this->assertArrayHasKey('sftp_decora_acknowledgements', $disks);
 
         $sftp = $disks['sftp_decora'];
 
         $this->assertSame('sftp', $sftp['driver']);
+        $this->assertSame('/EDIFiles', $sftp['root']);
         $this->assertSame(30, $sftp['timeout']);
         $this->assertTrue($sftp['throw']);
         $this->assertArrayHasKey('privateKey', $sftp);
@@ -85,6 +87,12 @@ class SendOrderXmlToDecoraJobTest extends TestCase
         $this->assertArrayHasKey('hostFingerprint', $sftp);
         $this->assertArrayNotHasKey('passive', $sftp);
         $this->assertArrayNotHasKey('ssl', $sftp);
+
+        $ackSftp = $disks['sftp_decora_acknowledgements'];
+        $this->assertSame('sftp', $ackSftp['driver']);
+        $this->assertSame('/orderAcknowledgements', $ackSftp['root']);
+        $this->assertSame(30, $ackSftp['timeout']);
+        $this->assertTrue($ackSftp['throw']);
     }
 
     public function test_sftp_decora_driver_instantiates_flysystem_sftp_v3_adapter(): void
@@ -93,10 +101,17 @@ class SendOrderXmlToDecoraJobTest extends TestCase
             'filesystems.disks.sftp_decora.host' => 'sftp.example.com',
             'filesystems.disks.sftp_decora.username' => 'EASY02',
             'filesystems.disks.sftp_decora.password' => 'secret',
+            'filesystems.disks.sftp_decora_acknowledgements.host' => 'sftp.example.com',
+            'filesystems.disks.sftp_decora_acknowledgements.username' => 'EASY02',
+            'filesystems.disks.sftp_decora_acknowledgements.password' => 'secret',
         ]);
 
         $disk = Storage::disk('sftp_decora');
         $this->assertInstanceOf(\Illuminate\Filesystem\FilesystemAdapter::class, $disk);
         $this->assertInstanceOf(\League\Flysystem\PhpseclibV3\SftpAdapter::class, $disk->getAdapter());
+
+        $ackDisk = Storage::disk('sftp_decora_acknowledgements');
+        $this->assertInstanceOf(\Illuminate\Filesystem\FilesystemAdapter::class, $ackDisk);
+        $this->assertInstanceOf(\League\Flysystem\PhpseclibV3\SftpAdapter::class, $ackDisk->getAdapter());
     }
 }

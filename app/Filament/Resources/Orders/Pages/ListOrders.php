@@ -14,6 +14,7 @@ class ListOrders extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            OrderResource::makeFetchAcknowledgementsAction(),
             Action::make('refresh')
                 ->label('Refresh')
                 ->icon('heroicon-o-arrow-path')

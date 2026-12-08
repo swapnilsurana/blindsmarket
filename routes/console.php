@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Schedule;
 
 
 Schedule::command('cart:mail')->everyThirtyMinutes();
+Schedule::command('decora:fetch-acknowledgements')->everyTenMinutes()->withoutOverlapping();
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());

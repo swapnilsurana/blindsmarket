@@ -69,6 +69,7 @@ class OrderInfolist
                             ->badge()
                             ->state(fn ($record) => $record->decora_status ?: 'not_tracked')
                             ->formatStateUsing(fn (string $state): string => match ($state) {
+                                'acknowledged' => 'Acknowledged by Decora',
                                 'sent' => 'Sent to Decora',
                                 'queued' => 'Queued for SFTP',
                                 'retrying' => 'Retrying SFTP',
@@ -76,7 +77,7 @@ class OrderInfolist
                                 default => 'Legacy / Not Tracked',
                             })
                             ->color(fn (string $state): string => match ($state) {
-                                'sent' => 'success',
+                                'acknowledged', 'sent' => 'success',
                                 'queued', 'retrying' => 'warning',
                                 'failed' => 'danger',
                                 default => 'gray',
@@ -86,6 +87,15 @@ class OrderInfolist
                             ->label('Sent to Decora At')
                             ->dateTime()
                             ->placeholder('Not sent yet'),
+
+                        TextEntry::make('decora_order_no')
+                            ->label('Decora Order No(s)')
+                            ->placeholder('Awaiting acknowledgement'),
+
+                        TextEntry::make('decora_acknowledged_at')
+                            ->label('Acknowledged At')
+                            ->dateTime()
+                            ->placeholder('Awaiting acknowledgement'),
 
                         TextEntry::make('order_xml')
                             ->label('Order XML File')
@@ -105,6 +115,10 @@ class OrderInfolist
 
                                 return 'XML file not found on disk';
                             }),
+
+                        TextEntry::make('decora_acknowledgements')
+                            ->label('Order Acknowledgements')
+                            ->state(fn ($record) => \App\Filament\Resources\Orders\OrderResource::formatDecoraAcknowledgementsHtml($record)),
 
                         TextEntry::make('decora_error')
                             ->label('Last SFTP Error')

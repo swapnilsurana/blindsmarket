@@ -218,8 +218,29 @@ trait CreatesCheckoutSchema
             $table->decimal('discount_amount', 10, 2)->default(0);
             $table->string('decora_status')->nullable();
             $table->string('decora_xml_file')->nullable();
+            $table->string('decora_order_no')->nullable();
             $table->timestamp('decora_sent_at')->nullable();
+            $table->timestamp('decora_acknowledged_at')->nullable();
             $table->text('decora_error')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('decora_order_acknowledgements', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('order_id')->nullable()->index();
+            $table->string('remote_file_name')->unique();
+            $table->string('local_path');
+            $table->string('decora_order_no')->nullable()->index();
+            $table->string('customer_order_no')->nullable()->index();
+            $table->string('customer_reference')->nullable()->index();
+            $table->date('order_date')->nullable();
+            $table->date('required_date')->nullable();
+            $table->decimal('nett_total', 10, 2)->nullable();
+            $table->decimal('vat_total', 10, 2)->nullable();
+            $table->decimal('gross_total', 10, 2)->nullable();
+            $table->json('header_attributes')->nullable();
+            $table->json('details')->nullable();
+            $table->timestamp('downloaded_at')->nullable();
             $table->timestamps();
         });
 

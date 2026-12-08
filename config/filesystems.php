@@ -1,5 +1,18 @@
 <?php
 
+$decoraSftpBase = [
+    'driver' => 'sftp',
+    'host' => env('SFTP_DECORA_HOST'),
+    'port' => (int) env('SFTP_DECORA_PORT', 22),
+    'username' => env('SFTP_DECORA_USERNAME'),
+    'password' => env('SFTP_DECORA_PASSWORD'),
+    'privateKey' => env('SFTP_DECORA_PRIVATE_KEY'),
+    'passphrase' => env('SFTP_DECORA_PASSPHRASE'),
+    'hostFingerprint' => env('SFTP_DECORA_HOST_FINGERPRINT'),
+    'timeout' => 30,
+    'throw' => true,
+];
+
 return [
 
     /*
@@ -59,19 +72,12 @@ return [
             'throw' => false,
             'report' => false,
         ],
-        'sftp_decora' => [
-            'driver' => 'sftp',
-            'host' => env('SFTP_DECORA_HOST'),
-            'port' => (int) env('SFTP_DECORA_PORT', 22),
-            'username' => env('SFTP_DECORA_USERNAME'),
-            'password' => env('SFTP_DECORA_PASSWORD'),
-            'privateKey' => env('SFTP_DECORA_PRIVATE_KEY'),
-            'passphrase' => env('SFTP_DECORA_PASSPHRASE'),
-            'hostFingerprint' => env('SFTP_DECORA_HOST_FINGERPRINT'),
-            'root' => env('SFTP_DECORA_ROOT', '/EDIFiles_test'),
-            'timeout' => 30,
-            'throw' => true,
-        ],
+        'sftp_decora' => array_merge($decoraSftpBase, [
+            'root' => env('SFTP_DECORA_ROOT', '/EDIFiles'),
+        ]),
+        'sftp_decora_acknowledgements' => array_merge($decoraSftpBase, [
+            'root' => env('SFTP_DECORA_ACK_ROOT', '/orderAcknowledgements'),
+        ]),
 
 
     ],

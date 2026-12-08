@@ -19,7 +19,8 @@
     - `SFTP_DECORA_PRIVATE_KEY` (`privateKey`, path or key content, nullable)
     - `SFTP_DECORA_PASSPHRASE` (`passphrase`, nullable)
     - `SFTP_DECORA_HOST_FINGERPRINT` (`hostFingerprint`, nullable)
-    - `SFTP_DECORA_ROOT` (default `'/'`)
+    - `SFTP_DECORA_ROOT` (default `'/EDIFiles'`, live order upload folder)
+    - `SFTP_DECORA_ACK_ROOT` (default `'/orderAcknowledgements'`, live order acknowledgement download folder, configured on the `sftp_decora_acknowledgements` disk)
 - [config/services.php](file:/blindsmarket/config/services.php)
   - Added `'stripe' => ['key' => env('STRIPE_KEY'), 'secret' => env('STRIPE_SECRET')]` so Stripe credentials continue to resolve when `php artisan config:cache` is active.
 - [app/Http/Controllers/CheckoutController.php](file:/blindsmarket/app/Http/Controllers/CheckoutController.php)
@@ -185,8 +186,9 @@ SFTP_DECORA_HOST=sftp.decora.co.uk
 SFTP_DECORA_PORT=22
 SFTP_DECORA_USERNAME=EASY02
 SFTP_DECORA_PASSWORD="your-sftp-password"
-# Use /EDIFiles_test during Decora testing; switch to /EDIFiles once Decora enables live folders
-SFTP_DECORA_ROOT=/EDIFiles_test
+# Live Decora folders (/EDIFiles for order uploads, /orderAcknowledgements for downloads); use /EDIFiles_test only during testing
+SFTP_DECORA_ROOT=/EDIFiles
+SFTP_DECORA_ACK_ROOT=/orderAcknowledgements
 
 # Optional (only needed for SSH key auth or strict host key verification)
 SFTP_DECORA_PRIVATE_KEY=
@@ -198,7 +200,7 @@ SFTP_DECORA_HOST_FINGERPRINT=
 > `SFTP_DECORA_PASSIVE` and `SFTP_DECORA_SSL` are **not** used by SFTP (they are FTP-only options) and can be removed from `.env` along with the legacy `FTP_DECORA_*` variables once cutover is verified.
 
 ### 2. SSH Key & Host Fingerprint Setup (Recommended)
-- If Decora uses password-only auth, `SFTP_DECORA_HOST`, `SFTP_DECORA_PORT=22`, `SFTP_DECORA_USERNAME`, `SFTP_DECORA_PASSWORD`, and `SFTP_DECORA_ROOT=/EDIFiles_test` (or `/EDIFiles` once live folders are enabled) are sufficient.
+- If Decora uses password-only auth, `SFTP_DECORA_HOST`, `SFTP_DECORA_PORT=22`, `SFTP_DECORA_USERNAME`, `SFTP_DECORA_PASSWORD`, `SFTP_DECORA_ROOT=/EDIFiles`, and `SFTP_DECORA_ACK_ROOT=/orderAcknowledgements` are sufficient.
 - If migrating to SSH key auth, store the private key outside the web root (e.g., `storage/keys/decora_id_ed25519` with `chmod 600`) and set `SFTP_DECORA_PRIVATE_KEY=/path/to/key` (plus `SFTP_DECORA_PASSPHRASE` if encrypted).
 - Optionally obtain Decora's SSH host key fingerprint (`ssh-keyscan -p 22 sftp.decora.co.uk`) and set `SFTP_DECORA_HOST_FINGERPRINT` to prevent host-impersonation attacks.
 

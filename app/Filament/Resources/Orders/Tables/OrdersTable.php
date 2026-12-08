@@ -62,6 +62,7 @@ class OrdersTable
                     ->badge()
                     ->state(fn ($record) => $record->decora_status ?: 'not_tracked')
                     ->formatStateUsing(fn (string $state): string => match ($state) {
+                        'acknowledged' => 'Acknowledged',
                         'sent' => 'Sent',
                         'queued' => 'Queued',
                         'retrying' => 'Retrying',
@@ -69,11 +70,16 @@ class OrdersTable
                         default => 'Legacy',
                     })
                     ->colors([
-                        'success' => 'sent',
+                        'success' => fn (string $state): bool => in_array($state, ['sent', 'acknowledged'], true),
                         'warning' => fn (string $state): bool => in_array($state, ['queued', 'retrying'], true),
                         'danger' => 'failed',
                         'gray' => 'not_tracked',
                     ]),
+                TextColumn::make('decora_order_no')
+                    ->label('Decora Order #')
+                    ->placeholder('-')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('stripe_payment_id')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
