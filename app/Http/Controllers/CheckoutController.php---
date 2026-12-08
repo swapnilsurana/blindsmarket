@@ -147,7 +147,7 @@ $file_name = "EDI-EASY02-{$lastOrderId}.xml";
 <Transfer>";
 $generated_xml .= '<TEDISenderInformation_Details 
      CompAccCode_="EASY02" 
-        CompanyName_="Fashion Blinds" 
+        CompanyName_="Fashion Blinds Ltd" 
     FileTransfName_="'.$file_name.'"
     CreateDate_="' . date('d/m/Y') . '">';
 

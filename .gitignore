@@ -1,6 +1,8 @@
 # Dependencies
 /node_modules
 /vendor
+/EDI Integration pack
+/dataset
 
 # Environment & credentials
 .env

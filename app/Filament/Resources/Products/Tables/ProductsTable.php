@@ -48,6 +48,12 @@ class ProductsTable
                     ->searchable(),
                 TextColumn::make('slug')
                     ->searchable(),
+                TextColumn::make('blind_type_code')
+                    ->label('Type Code')
+                    ->searchable(),
+                TextColumn::make('fabric_code')
+                    ->label('Fabric Code')
+                    ->searchable(),
                 TextColumn::make('sku')
                     ->label('SKU')
                     ->searchable(),

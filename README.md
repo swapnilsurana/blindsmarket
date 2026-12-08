@@ -104,7 +104,8 @@ SFTP_DECORA_HOST=sftp.decora.co.uk
 SFTP_DECORA_PORT=22
 SFTP_DECORA_USERNAME=EASY02
 SFTP_DECORA_PASSWORD="your-sftp-password"
-SFTP_DECORA_ROOT=/
+# Use /EDIFiles_test during Decora testing; switch to /EDIFiles once Decora enables live folders
+SFTP_DECORA_ROOT=/EDIFiles_test
 ```
 
 ### Queue Worker & SFTP Verification

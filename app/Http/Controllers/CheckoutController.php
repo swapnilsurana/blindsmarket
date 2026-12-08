@@ -12,9 +12,7 @@ use App\Models\User;
 use App\Models\Order;
 use App\Models\Offer;
 use App\Models\OrderItem;
-use App\Models\OptionValue;
 use App\Models\CartSession;
-use App\Models\OptionType;
 use App\Models\CustomerAddress;
 use Illuminate\Support\Str;
 use App\Services\EmailTemplateService;
@@ -25,6 +23,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use App\Mail\WelcomeNewUserMail;
 use App\Services\CartService;
+use App\Services\DecoraEdiXmlBuilder;
 use App\Services\PriorityService;
 use Illuminate\Support\Facades\Auth;
 use Throwable;
@@ -34,15 +33,18 @@ class CheckoutController extends Controller
 	protected $cartService;
     protected $priorityService;
     protected OfferService $offerService;
+    protected DecoraEdiXmlBuilder $ediXmlBuilder;
 
 	public function __construct(
         CartService $cartService,
         PriorityService $priorityService,
-        ?OfferService $offerService = null
+        ?OfferService $offerService = null,
+        ?DecoraEdiXmlBuilder $ediXmlBuilder = null
     ) {
 		$this->cartService = $cartService;
         $this->priorityService = $priorityService;
         $this->offerService = $offerService ?? app(OfferService::class);
+        $this->ediXmlBuilder = $ediXmlBuilder ?? app(DecoraEdiXmlBuilder::class);
 	}
 	public function index()
 	{
@@ -550,152 +552,26 @@ $currency = match ($country) {
         array $priorityValidation,
         string $fileName
     ): string {
-        [$part1, $part2] = $this->splitUkPostcode((string) $request->zipcode);
+        $priorityDispatch = $prioritySelected && ($priorityValidation['supplierPriorityEnabled'] ?? false);
 
-        $createDate = ($order->created_at ?? now())->format('d/m/Y');
-        $escape = static fn ($value): string => htmlspecialchars((string) ($value ?? ''), ENT_XML1 | ENT_QUOTES, 'UTF-8');
-
-        $xml = "<?xml version='1.0' encoding='utf-8'?>\n<Transfer>";
-        $xml .= '<TEDISenderInformation_Details '
-            . 'CompAccCode_="EASY02" '
-            . 'CompanyName_="Fashion Blinds" '
-            . 'FileTransfName_="' . $escape($fileName) . '" '
-            . 'CreateDate_="' . $escape($createDate) . '">';
-
-        $xml .= '<TEDIOrderHeader_Details '
-            . 'PurchaseOrderNumber_="' . $order->id . '" '
-            . 'PurchaseOrderReference_="' . $escape($order->order_number) . '">';
-
-        if ($prioritySelected && ($priorityValidation['supplierPriorityEnabled'] ?? false)) {
-            $xml .= '<PriorityService>true</PriorityService>';
-            $xml .= '<PriorityDispatchDate>' . $escape($priorityValidation['dispatchDate'] ?? '') . '</PriorityDispatchDate>';
-        }
-
-        foreach ($cartItems as $item) {
-            $product = Product::with('category')->findOrFail($item->product_id);
-
-            $customAttributes = $item->custom_attributes ?? [];
-            $width = (float) ($customAttributes['Width'] ?? 0);
-            $drop = (float) ($customAttributes['Height'] ?? 0);
-            $unit = strtolower((string) ($customAttributes['Unit'] ?? 'mm'));
-
-            if ($unit === 'cm') {
-                $width *= 10;
-                $drop *= 10;
-            }
-
-            $measure = (($customAttributes['Installation Method'] ?? '') === 'recess')
-                ? 'Recess'
-                : 'Blindsize';
-
-            $optionsXml = '';
-            $selectedOptions = $customAttributes['Selected Options'] ?? [];
-            $categoryId = $product->category_id;
-            $optionTypes = OptionType::where('category_id', $categoryId)->get();
-
-            foreach ($optionTypes as $type) {
-                $optionName = $type->name;
-                $optionData = $selectedOptions[$optionName] ?? null;
-
-                if (!empty($optionData['id'])) {
-                    $optionValue = OptionValue::find($optionData['id']);
-
-                    if (!$optionValue) {
-                        continue;
-                    }
-
-                    $optionsXml .= '<TEDIOptionList_Details '
-                        . 'OptionName_="' . $escape($optionName) . '" '
-                        . 'Choice_="' . $escape($optionData['value'] ?? '') . '" '
-                        . 'ChoiceCode_="' . $escape($optionValue->fabric_code) . '" '
-                        . '/>';
-                } elseif (!empty($optionData['value'])) {
-                    $optionsXml .= '<TEDIOptionList_Details '
-                        . 'OptionName_="' . $escape($optionName) . '" '
-                        . 'Choice_="' . $escape($optionData['value']) . '" '
-                        . '/>';
-                } else {
-                    $defaultValue = OptionValue::where('option_type_id', $type->id)
-                        ->where('is_default', 1)
-                        ->first();
-
-                    if (!$defaultValue) {
-                        continue;
-                    }
-
-                    $optionsXml .= '<TEDIOptionList_Details '
-                        . 'OptionName_="' . $escape($optionName) . '" '
-                        . 'Choice_="' . $escape($defaultValue->value) . '" '
-                        . 'ChoiceCode_="' . $escape($defaultValue->fabric_code) . '" '
-                        . '/>';
-                }
-            }
-
-            $veluxCode = 0;
-            if ($categoryId == 49) {
-                $veluxOption = $selectedOptions['VeluxCode_'] ?? null;
-                $veluxCode = $veluxOption['value'] ?? 0;
-            }
-
-            $xml .= '<TEDIOrderDetails_Details '
-                . 'CustomerOrderReference_="EASY02-' . $order->id . '" '
-                . 'IsDirectDeliveryBySupplier_="True" '
-                . 'MeasureName_="' . $escape($measure) . '" '
-                . 'MetricMeasurement_="0" '
-                . 'BlindTypeDescription_="' . $escape($product->category?->name ?? '') . '" '
-                . 'BlindTypeCode_="' . $escape($product->blind_type_code) . '" '
-                . 'FabricDescription_="' . $escape($product->name) . '" '
-                . 'FabricCode_="' . $escape($product->fabric_code) . '" '
-                . 'Width_="' . $escape($width) . '" '
-                . 'Drop_="' . $escape($drop) . '" '
-                . 'WidthDisplay_="' . $escape($width) . '" '
-                . 'DropDisplay_="' . $escape($drop) . '" '
-                . 'NumberOfVanes_="0" '
-                . 'Location_="" '
-                . 'Quantity_="' . (int) $item->quantity . '" '
-                . 'DelFirstName_="' . $escape($request->first_name) . '" '
-                . 'DelLastName_="' . $escape($request->last_name) . '" '
-                . 'DelEmail_="' . $escape($request->email) . '" '
-                . 'DelPhone_="' . $escape($request->phone) . '" '
-                . 'DelLine1_="' . $escape($request->address) . '" '
-                . 'DelLine2_="' . $escape($request->apartment) . '" '
-                . 'DelCity_="' . $escape($request->city) . '" '
-                . 'DelState_="' . $escape($request->state) . '" '
-                . 'DelCountry_="' . $escape($request->country) . '" '
-                . 'DelPostCodePart1_="' . $escape($part1) . '" '
-                . 'DelPostCodePart2_="' . $escape($part2) . '" '
-                . 'OrderDeliveryCompany_="" '
-                . 'NumberOfPanels_="0" '
-                . 'VeluxCode_="' . $escape($veluxCode) . '" '
-                . 'SpecialInstructions_="">';
-
-            $xml .= $optionsXml;
-            $xml .= '</TEDIOrderDetails_Details>';
-        }
-
-        $xml .= '</TEDIOrderHeader_Details>';
-        $xml .= '</TEDISenderInformation_Details>';
-        $xml .= '</Transfer>';
-
-        return $xml;
-    }
-
-    /**
-     * Split a UK postcode into outward (part 1) and inward (part 2) codes.
-     *
-     * @return array{0: string, 1: string}
-     */
-    private function splitUkPostcode(string $postcode): array
-    {
-        $normalized = strtoupper((string) preg_replace('/\s+/', '', trim($postcode)));
-
-        if (strlen($normalized) <= 3) {
-            return [$normalized, ''];
-        }
-
-        $formatted = substr($normalized, 0, -3) . ' ' . substr($normalized, -3);
-
-        return explode(' ', $formatted, 2);
+        return $this->ediXmlBuilder->build(
+            $order,
+            $cartItems,
+            [
+                'first_name' => $request->first_name,
+                'last_name' => $request->last_name,
+                'email' => $request->email,
+                'phone' => $request->phone,
+                'address' => $request->address,
+                'apartment' => $request->apartment,
+                'city' => $request->city,
+                'state' => $request->state,
+                'country' => $request->country,
+                'zipcode' => $request->zipcode,
+            ],
+            $priorityDispatch,
+            $fileName
+        );
     }
 
     private function sendCheckoutEmails(Order $order, Request $request, ?array $welcomeEmailPayload): void

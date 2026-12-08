@@ -9,14 +9,18 @@ use App\Filament\Resources\Orders\Pages\ViewOrder;
 use App\Filament\Resources\Orders\Schemas\OrderForm;
 use App\Filament\Resources\Orders\Schemas\OrderInfolist;
 use App\Filament\Resources\Orders\Tables\OrdersTable;
+use App\Jobs\SendOrderXmlToDecora;
 use App\Models\Order;
+use App\Services\DecoraEdiXmlBuilder;
 use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use UnitEnum;
 use Illuminate\Database\Eloquent\Model;
+use Throwable;
 
 class OrderResource extends Resource
 {
@@ -60,6 +64,50 @@ protected static ?int $navigationSort = 50;
 	{
 		return $record->order_number;
 	}
+    public static function makeResendXmlAction(): Action
+    {
+        return Action::make('resendXmlToDecora')
+            ->label('Resend XML to Decora')
+            ->icon('heroicon-o-arrow-up-tray')
+            ->color('warning')
+            ->requiresConfirmation()
+            ->action(function (Model $record): void {
+                if (! $record instanceof Order) {
+                    return;
+                }
+
+                try {
+                    $result = app(DecoraEdiXmlBuilder::class)->regenerateAndWriteForOrder($record);
+                } catch (Throwable $e) {
+                    $record->update([
+                        'decora_status' => 'failed',
+                        'decora_error' => $e->getMessage(),
+                    ]);
+
+                    Notification::make()
+                        ->title('Cannot regenerate Decora XML')
+                        ->body($e->getMessage())
+                        ->danger()
+                        ->send();
+
+                    return;
+                }
+
+                $record->update([
+                    'decora_status' => 'queued',
+                    'decora_xml_file' => $result['fileName'],
+                    'decora_error' => null,
+                ]);
+
+                SendOrderXmlToDecora::dispatch($record->id, $result['localPath'], $result['fileName']);
+
+                Notification::make()
+                    ->title("Regenerated & queued {$result['fileName']} for Decora SFTP upload")
+                    ->success()
+                    ->send();
+            });
+    }
+
     public static function getPages(): array
     {
         return [

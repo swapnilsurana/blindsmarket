@@ -40,4 +40,9 @@ return [
         'secret' => env('STRIPE_SECRET'),
     ],
 
+    'decora' => [
+        'account_code' => env('DECORA_ACCOUNT_CODE', 'EASY02'),
+        'company_name' => env('DECORA_COMPANY_NAME', 'Fashion Blinds Ltd'),
+    ],
+
 ];

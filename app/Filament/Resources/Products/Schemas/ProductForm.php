@@ -59,13 +59,16 @@ class ProductForm
                  | (AUTO 3 COLUMNS)
                  |----------------------------- */
                 TextInput::make('price_group'),
+                TextInput::make('blind_type_code')
+                    ->label('Blind Type Code (Decora)'),
                 TextInput::make('sku')->label('SKU'),
                 Select::make('color_id')
                     ->label('Color')
                     ->options(Color::all()->pluck('name', 'id'))
                     ->searchable(),
 
-                TextInput::make('fabric_code'),
+                TextInput::make('fabric_code')
+                    ->label('Fabric Code (Decora)'),
                 Select::make('material_id')
                     ->label('Material')
                     ->options(Material::all()->pluck('name', 'id'))

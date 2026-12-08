@@ -68,7 +68,7 @@ return [
             'privateKey' => env('SFTP_DECORA_PRIVATE_KEY'),
             'passphrase' => env('SFTP_DECORA_PASSPHRASE'),
             'hostFingerprint' => env('SFTP_DECORA_HOST_FINGERPRINT'),
-            'root' => env('SFTP_DECORA_ROOT', '/'),
+            'root' => env('SFTP_DECORA_ROOT', '/EDIFiles_test'),
             'timeout' => 30,
             'throw' => true,
         ],
