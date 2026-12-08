@@ -60,9 +60,12 @@
 												@endif
                                             </a>
                                             <div class="cart-info">
-                                                <a href="{{ route('product.detail', $product->slug) }}" class="name text-md link fw-medium">
+                                                <a href="{{ route('product.detail', $product->slug) }}" class="name product-name text-md link fw-medium d-block pb-1">
                                                     {{ $product->name }}
                                                 </a>
+                                                <span class="brand-product d-block text-sm text-muted mb-2">
+                                                    {{ $product->brand->name ?? 'Blinds' }}
+                                                </span>
                                                 
                                               @if(!empty($custom) && is_array($custom))
     <div class="text-sm text-muted">

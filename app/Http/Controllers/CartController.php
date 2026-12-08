@@ -338,12 +338,12 @@ class CartController extends Controller
     private function getCartItems()
     {
         if (auth()->check()) {
-            return Cart::with('product')
+            return Cart::with('product.brand')
                 ->where('user_id', auth()->id())
                 ->get();
         }
 
-        return Cart::with('product')
+        return Cart::with('product.brand')
             ->whereNull('user_id')
             ->where('session_id', session()->getId())
             ->get();

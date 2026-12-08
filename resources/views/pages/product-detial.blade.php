@@ -1536,7 +1536,13 @@ document.addEventListener('change', function (e) {
 });
 
 
-document.getElementById('addToCartBtn').addEventListener('click', function () {
+document.getElementById('addToCartBtn').addEventListener('click', function (e) {
+    if (this.dataset.addedToCart === 'true') {
+        e.preventDefault();
+        window.location.href = '{{ route("cart") }}';
+        return;
+    }
+
 	//alert('Adding to cart ');
     const addToCartBtn = this;
     const installMethod = document.querySelector('input[name="installMethod"]:checked')?.id || '';
@@ -1672,26 +1678,12 @@ if (brand)         customAttributes["Brand"] = brand;
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            // Save original button text
-            const originalText = addToCartBtn.innerHTML;
-
-            // Change button to "View Cart" state
-            addToCartBtn.innerHTML = `
-                <span>✅ Product added! <a href="{{ route('cart') }}" class="underline text-white ml-2">View Cart</a></span>
-            `;
+            addToCartBtn.dataset.addedToCart = 'true';
+            addToCartBtn.setAttribute('href', '{{ route("cart") }}');
+            addToCartBtn.innerHTML = '<span>Go to cart</span>';
             addToCartBtn.style.backgroundColor = '#28a745'; // green success color
-            addToCartBtn.style.pointerEvents = 'none'; // disable multiple clicks
-
-            // Revert after 5 seconds
-		setTimeout(() => {
-			addToCartBtn.innerHTML = originalText;
-			addToCartBtn.style.backgroundColor = '';
-			addToCartBtn.style.pointerEvents = 'auto';
-
-			// Reload current page after 5 seconds
-			location.reload();
-			}, 2000);
-
+            addToCartBtn.style.pointerEvents = 'auto';
+            addToCartBtn.style.opacity = '1';
         } else {
             alert(data.message || 'Something went wrong');
         }

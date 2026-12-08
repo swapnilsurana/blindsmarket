@@ -241,6 +241,14 @@ class AdminCategoryAndOrderTest extends TestCase
         $this->actingAs($this->admin);
 
         // View Order page shows customer, address, blinds, dimensions, location, options, and Decora status
+        $this->get('/admin/orders')
+            ->assertOk()
+            ->assertSee('Refresh');
+
+        Livewire::test(\App\Filament\Resources\Orders\Pages\ListOrders::class)
+            ->callAction('refresh')
+            ->assertHasNoErrors();
+
         $this->get("/admin/orders/{$order->id}")
             ->assertOk()
             ->assertSee('Oliver Bennett')

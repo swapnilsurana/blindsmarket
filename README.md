@@ -138,6 +138,11 @@ or a **1-minute Cron job** (for cPanel/WHM without Supervisor):
 * * * * * flock -n /tmp/blindsmarket-queue.lock php /path/to/production/artisan queue:work database --stop-when-empty --tries=5 >> /path/to/production/storage/logs/worker.log 2>&1
 ```
 
+to flush all currently queued jobs right now:
+```bash
+php artisan queue:work database --stop-when-empty --tries=5
+```
+
 Smoke-test Decora SFTP connectivity and inspect failed jobs anytime with:
 
 ```bash
