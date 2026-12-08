@@ -64,7 +64,14 @@ The Laravel framework is open-sourced software licensed under the [MIT license](
 
 ---
 
-## Production Deployment (GoDaddy VPS)
+## Staging Deployment (GoDaddy VPS)
+If Apache error log shows Permission denied or ownership issues:
+```bash
+chown -R blindsmarketco:blindsmarketco /home/blindsmarketco/public_html/stage
+chmod 755 /home/blindsmarketco/public_html/stage /home/blindsmarketco/public_html/stage/public
+chmod 644 /home/blindsmarketco/public_html/stage/public/index.php /home/blindsmarketco/public_html/stage/public/.htaccess
+chmod -R 775 /home/blindsmarketco/public_html/stage/storage /home/blindsmarketco/public_html/stage/bootstrap/cache
+```
 
 After pushing changes from local to Git, SSH into the production directory on the GoDaddy VPS and run:
 
