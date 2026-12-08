@@ -154,12 +154,18 @@ rm -f /tmp/blindsmarket-prod-queue.lock
 crontab -u blindsmarketco -l
 ```
 
+for production schedule:run cron:
+```bash
+(crontab -u blindsmarketco -l 2>/dev/null; echo "* * * * * cd /home/blindsmarketco/production && /usr/local/bin/php artisan schedule:run >> /home/blindsmarketco/production/storage/logs/scheduler.log 2>&1") | crontab -u blindsmarketco -
+```
+
 ```bash
 * * * * * flock -n /tmp/blindsmarket-queue.lock php /path/to/production/artisan queue:work database --stop-when-empty --tries=5 >> /path/to/production/storage/logs/worker.log 2>&1
 ```
 To verify it runs automatically after 1 minute:
 ```bash
 tail -n 30 /home/blindsmarketco/production/storage/logs/worker.log
+tail -n 30 /home/blindsmarketco/production/storage/logs/scheduler.log
 ```
 
 
