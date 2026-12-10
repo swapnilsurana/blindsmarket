@@ -16,6 +16,7 @@ use App\Models\CartSession;
 use App\Models\CustomerAddress;
 use Illuminate\Support\Str;
 use App\Services\EmailTemplateService;
+use App\Services\OrderEmailContextService;
 use App\Mail\DynamicEmail;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -605,27 +606,29 @@ $currency = match ($country) {
             return;
         }
 
-        $templateData = [
-            'order_id' => $order->id,
-            'order_number' => $order->order_number,
-            'order_total' => number_format((float) $order->grand_total, 2),
-            'customer_name' => $customerName !== '' ? $customerName : 'Customer',
-            'company_name' => 'Blinds Market',
-            'company_address' => 'London, UK',
-            'support_email' => site_settings()?->contact_email ?: config('mail.from.address'),
-        ];
+        $templateData = OrderEmailContextService::forOrder($order, $customerName);
 
         $this->sendTemplateOrFallbackEmail(
             recipientEmail: $recipientEmail,
             templateKey: 'payment_confirmation',
             templateData: $templateData,
-            fallbackSubject: "Payment received for order #{$order->id}",
+            fallbackSubject: "Payment Receipt for {$templateData['order_number']} ({$templateData['order_total_formatted']}) | {$templateData['company_name']}",
             fallbackBody: sprintf(
-                '<p>Hello %s,</p><p>We have successfully received your payment of &pound;%s for order <strong>#%s</strong> (%s).</p><p>Your order is now being processed.</p><p>Regards,<br><strong>Blinds Market</strong></p>',
+                '<div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;color:#111827;line-height:1.6;">'
+                . '<h2>Payment Received</h2>'
+                . '<p>Hello %s,</p>'
+                . '<p>We have successfully received your payment of <strong>%s</strong> for order <strong>%s</strong> (Order ID #%s).</p>'
+                . '%s'
+                . '<p style="margin:20px 0;"><a href="%s" style="display:inline-block;padding:12px 20px;background:#111827;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold;">Track Your Order</a></p>'
+                . '<p>Thank you,<br><strong>%s</strong></p>'
+                . '</div>',
                 e($templateData['customer_name']),
-                e($templateData['order_total']),
+                e($templateData['order_total_formatted']),
+                e($templateData['order_number']),
                 e((string) $order->id),
-                e((string) $order->order_number)
+                $templateData['order_summary'],
+                e($templateData['track_url']),
+                e($templateData['company_name'])
             ),
             orderId: $order->id
         );
@@ -634,13 +637,22 @@ $currency = match ($country) {
             recipientEmail: $recipientEmail,
             templateKey: 'order_confirmation',
             templateData: $templateData,
-            fallbackSubject: "Your order #{$order->id} has been confirmed",
+            fallbackSubject: "Order Confirmed: {$templateData['order_number']} | {$templateData['company_name']}",
             fallbackBody: sprintf(
-                '<p>Hello %s,</p><p>Thank you for shopping with <strong>Blinds Market</strong>.</p><p>Your order <strong>#%s</strong> (%s) for &pound;%s has been successfully placed.</p><p>Regards,<br><strong>Blinds Market</strong></p>',
+                '<div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;color:#111827;line-height:1.6;">'
+                . '<h2>Thank you for your order, %s!</h2>'
+                . '<p>Your order <strong>%s</strong> (Order ID #%s) placed on <strong>%s</strong> has been confirmed.</p>'
+                . '%s'
+                . '<p style="margin:20px 0;"><a href="%s" style="display:inline-block;padding:12px 20px;background:#111827;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold;">Track Your Order</a></p>'
+                . '<p>Regards,<br><strong>%s</strong></p>'
+                . '</div>',
                 e($templateData['customer_name']),
+                e($templateData['order_number']),
                 e((string) $order->id),
-                e((string) $order->order_number),
-                e($templateData['order_total'])
+                e($templateData['order_date']),
+                $templateData['order_summary'],
+                e($templateData['track_url']),
+                e($templateData['company_name'])
             ),
             orderId: $order->id
         );

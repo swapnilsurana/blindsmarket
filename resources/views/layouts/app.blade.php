@@ -543,9 +543,8 @@ transition: all 0.5s ease;
                         </div>
                         <div class="inner-right">
                             
-                            <a data-bs-toggle="offcanvas"    data-url="/account/orders"
-
-   href="{{ auth()->check() ? url('/account/orders') : url('/#login') }}" id="track_ord" class="link fw-medium text-md">
+                            <a @guest data-bs-toggle="offcanvas" data-bs-target="#login" data-url="{{ route('user.orders') }}" href="#login" @else href="{{ route('user.orders') }}" @endguest
+                               id="track_ord" class="link fw-medium text-md">
                                <svg xmlns="http://www.w3.org/2000/svg" version="1.1" xmlns:xlink="http://www.w3.org/1999/xlink" width="23" height="23" x="0" y="0" viewBox="0 0 512 512" style="enable-background:new 0 0 512 512" xml:space="preserve" class=""><g><path fill-rule="evenodd" d="M280.43 223.82c-6.98 7.3-13.56 14.19-19.27 20.68-1.14 1.29-2.78 2.03-4.49 2.03s-3.35-.74-4.49-2.03c-5.72-6.48-12.29-13.38-19.27-20.68-6.29-6.59-12.9-13.53-19.44-20.75l-117.8 37.46 161 51.19 160.96-51.19-117.76-37.46c-6.54 7.22-13.15 14.16-19.44 20.75zm-102.28-110.4c0-43.29 35.24-78.52 78.52-78.52s78.52 35.22 78.52 78.52c0 35.65-35.2 72.5-63.45 102.12-5.31 5.56-10.37 10.89-15.07 16.02-4.7-5.14-9.8-10.46-15.11-16.02-28.22-29.62-63.41-66.47-63.41-102.12zm78.52 42.15c23.23 0 42.14-18.91 42.14-42.15s-18.91-42.15-42.14-42.15-42.14 18.91-42.14 42.15 18.9 42.15 42.14 42.15zM33.19 289.17l44.26-41.85 167.7 53.33-44.26 41.85zm217.47 201.54V311.95l-44.1 41.7a6.007 6.007 0 0 1-4.12 1.64c-.61 0-1.22-.09-1.84-.28L81.87 317.25v119.78zm153.33-104.77-46.83 14.89v31.01l46.83-14.89zm-91.3-30.93 118.74-37.76v119.78l-168.76 53.68V311.95l44.1 41.7a6.007 6.007 0 0 0 4.12 1.64c.61.01 1.22-.09 1.8-.28zm32.46 85.04v-43.6c0-2.61 1.71-4.92 4.21-5.72l58.8-18.7c1.84-.58 3.84-.26 5.39.87s2.45 2.93 2.45 4.84v43.6c0 2.61-1.71 4.92-4.21 5.72l-58.8 18.71c-.61.19-1.22.28-1.84.28-1.22 0-2.49-.39-3.51-1.16-1.55-1.13-2.49-2.93-2.49-4.84zm90.72-192.73 44.26 41.85-167.7 53.33-44.26-41.85z" clip-rule="evenodd" fill="#fff" opacity="1" data-original="#000000" class=""></path></g></svg>&nbsp;Track your order</a>
 
                         </div>
@@ -629,8 +628,8 @@ transition: all 0.5s ease;
                         <a class="footer-how-install" href="{{ route('page.howtoinstall') }}">How to Install</a>
 
                         <h6 class="mt-3">Customer Service</h6>
-                        <a class="footer-track-order"  data-bs-toggle="offcanvas"
-   href="{{ auth()->check() ? url('/account/orders') :  url('/#login') }}">
+                        <a class="footer-track-order"
+                           @guest data-bs-toggle="offcanvas" data-bs-target="#login" data-url="{{ route('user.orders') }}" href="#login" @else href="{{ route('user.orders') }}" @endguest>
    Track My Order
 </a>
                         <a class="footer-contact-us" href="{{ url('/contact-us') }}">Contact Us</a>
@@ -974,27 +973,31 @@ transition: all 0.5s ease;
 });    
 </script>
 <script>
-document.getElementById('track_ord').addEventListener('click', function () {
-
-    // Only store if NOT logged in
-    if (!{{ auth()->check() ? 'true' : 'false' }}) {
-
-        const redirectUrl = this.getAttribute('data-url');
-
-        localStorage.setItem('redirect_after_login', redirectUrl);
-    }
+document.querySelectorAll('#track_ord, .footer-track-order').forEach(function (el) {
+    el.addEventListener('click', function () {
+        if (!{{ auth()->check() ? 'true' : 'false' }}) {
+            const redirectUrl = this.getAttribute('data-url');
+            const redirectInput = document.getElementById('login_redirect');
+            if (redirectUrl && redirectInput) {
+                redirectInput.value = redirectUrl;
+            }
+        }
+    });
 });
 </script>
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-
-    let redirect = localStorage.getItem('redirect_after_login');
-
-    if (redirect) {
+    if ({{ auth()->check() ? 'true' : 'false' }}) {
+        let redirect = localStorage.getItem('redirect_after_login');
+        if (redirect) {
+            localStorage.removeItem('redirect_after_login');
+            window.location.href = redirect;
+        }
+    } else {
         localStorage.removeItem('redirect_after_login');
-        window.location.href = redirect;
     }
-	  const redirectInput = document.getElementById('login_redirect');
+
+    const redirectInput = document.getElementById('login_redirect');
     if (redirectInput) {
         redirectInput.value = window.location.href;
     }
@@ -1321,9 +1324,6 @@ $(document).click(function(e){
 
 					const username = json.username || (json.user && json.user.name) || '';
 					if (username) updateAuthArea(username);
-					setTimeout(() => {
-							window.location.reload();
-						}, 500);
 					setTimeout(() => {
 						if (json.redirect) {
 							window.location.href = json.redirect;

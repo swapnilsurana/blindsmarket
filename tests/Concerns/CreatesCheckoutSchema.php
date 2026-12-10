@@ -329,6 +329,7 @@ trait CreatesCheckoutSchema
         Schema::create('email_templates', function (Blueprint $table) {
             $table->id();
             $table->string('key')->unique();
+            $table->string('name')->nullable();
             $table->string('subject');
             $table->text('body');
             $table->boolean('is_active')->default(true);
@@ -373,5 +374,56 @@ trait CreatesCheckoutSchema
         });
 
         Schema::enableForeignKeyConstraints();
+    }
+
+    protected function setUpLayoutSchema(): void
+    {
+        Schema::dropIfExists('brands');
+        Schema::create('brands', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->string('slug')->nullable();
+            $table->string('image')->nullable();
+            $table->boolean('is_active')->default(true);
+            $table->timestamps();
+        });
+
+        Schema::dropIfExists('home_sections');
+        Schema::create('home_sections', function (Blueprint $table) {
+            $table->id();
+            $table->string('type');
+            $table->json('content')->nullable();
+            $table->integer('sort_order')->default(0);
+            $table->boolean('is_active')->default(true);
+            $table->timestamps();
+        });
+
+        Schema::table('site_settings', function (Blueprint $table) {
+            foreach ([
+                'favicon',
+                'company_logo',
+                'footer_logo',
+                'company_address',
+                'facebook_url',
+                'instagram_url',
+                'twitter_url',
+                'linkedin_url',
+            ] as $column) {
+                if (!Schema::hasColumn('site_settings', $column)) {
+                    $table->string($column)->nullable();
+                }
+            }
+        });
+
+        if (\Illuminate\Support\Facades\DB::table('site_settings')->count() === 0) {
+            \Illuminate\Support\Facades\DB::table('site_settings')->insert([
+                'contact_email' => 'info@blindsmarket.co.uk',
+                'contact_phone' => '020 0000 0000',
+                'company_address' => 'London, UK',
+                'copyright_text' => 'Blinds Market',
+            ]);
+        }
+
+        cache()->forget('site_settings');
     }
 }

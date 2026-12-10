@@ -2,43 +2,54 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
 use App\Models\EmailTemplate;
+use Illuminate\Database\Seeder;
 
 class EmailTemplateSeeder extends Seeder
 {
-    public function run(): void
+    /**
+     * Canonical email template definitions used by both seeder and upgrade migration.
+     *
+     * @return array<int, array{key: string, name: string, subject: string, body: string, is_active: bool}>
+     */
+    public static function definitions(): array
     {
-        $templates = [
-
+        return [
             /* =========================================
              * ORDER CONFIRMATION
              * ========================================= */
             [
-                'key'   => 'order_confirmation',
-                'name'  => 'Order Confirmation',
-                'subject' => 'Your order #{{order_id}} has been confirmed',
+                'key' => 'order_confirmation',
+                'name' => 'Order Confirmation',
+                'subject' => 'Order Confirmed: {{order_number}} | {{company_name}}',
                 'body' => '
-                    <p>Hello {{customer_name}},</p>
+                    <div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;color:#111827;line-height:1.6;">
+                        <h2 style="margin:0 0 12px;font-size:20px;">Thank you for your order, {{customer_name}}!</h2>
+                        <p>Your order <strong>{{order_number}}</strong> (Order ID #{{order_id}}) placed on <strong>{{order_date}}</strong> has been confirmed and sent for processing.</p>
 
-                    <p>Thank you for shopping with <strong>{{company_name}}</strong>.</p>
+                        {{order_summary}}
 
-                    <p>Your order <strong>#{{order_id}}</strong> has been successfully placed.</p>
+                        <p style="margin:20px 0;">
+                            <a href="{{track_url}}" style="display:inline-block;padding:12px 20px;background:#111827;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold;margin-right:10px;">
+                                Track Your Order
+                            </a>
+                            <a href="{{order_url}}" style="display:inline-block;padding:12px 20px;background:#ffffff;color:#111827;text-decoration:none;border:1px solid #111827;border-radius:6px;font-weight:bold;">
+                                View in Your Account
+                            </a>
+                        </p>
 
-                    <p>If you have any questions, feel free to contact us.</p>
+                        <p style="font-size:13px;color:#4b5563;">
+                            Need to request a measurement change or have a question? Contact us at
+                            <a href="mailto:{{support_email}}">{{support_email}}</a>
+                            (quoting <strong>{{order_number}}</strong>).
+                        </p>
 
-                    <br>
-
-                    <p>
-                        Regards,<br>
-                        <strong>{{company_name}}</strong><br>
-                        {{company_address}}
-                    </p>
-
-                    <p>
-                        <a href="{{facebook}}">Facebook</a> |
-                        <a href="{{instagram}}">Instagram</a>
-                    </p>
+                        <p style="margin-top:20px;">
+                            Regards,<br>
+                            <strong>{{company_name}}</strong><br>
+                            {{company_address}}
+                        </p>
+                    </div>
                 ',
                 'is_active' => true,
             ],
@@ -47,24 +58,44 @@ class EmailTemplateSeeder extends Seeder
              * PAYMENT CONFIRMATION
              * ========================================= */
             [
-                'key'   => 'payment_confirmation',
-                'name'  => 'Payment Confirmation',
-                'subject' => 'Payment received for order #{{order_id}}',
+                'key' => 'payment_confirmation',
+                'name' => 'Payment Confirmation',
+                'subject' => 'Payment Receipt for {{order_number}} ({{order_total_formatted}}) | {{company_name}}',
                 'body' => '
-                    <p>Hello {{customer_name}},</p>
+                    <div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;color:#111827;line-height:1.6;">
+                        <h2 style="margin:0 0 12px;font-size:20px;">Payment Received</h2>
+                        <p>Hello {{customer_name}},</p>
+                        <p>
+                            We have successfully received your payment of <strong>{{order_total_formatted}}</strong>
+                            for order <strong>{{order_number}}</strong> (Order ID #{{order_id}}) via <strong>{{payment_method}}</strong>.
+                        </p>
+                        <p style="font-size:13px;color:#4b5563;margin:8px 0 16px;">
+                            Payment Reference: <strong>{{payment_reference}}</strong>
+                        </p>
 
-                    <p>We have successfully received your payment for order
-                    <strong>#{{order_id}}</strong>.</p>
+                        {{order_summary}}
 
-                    <p>Your order is now being processed.</p>
+                        <p style="margin:20px 0;">
+                            <a href="{{track_url}}" style="display:inline-block;padding:12px 20px;background:#111827;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold;margin-right:10px;">
+                                Track Your Order
+                            </a>
+                            <a href="{{order_url}}" style="display:inline-block;padding:12px 20px;background:#ffffff;color:#111827;text-decoration:none;border:1px solid #111827;border-radius:6px;font-weight:bold;">
+                                View Order Receipt
+                            </a>
+                        </p>
 
-                    <br>
+                        <p style="font-size:13px;color:#4b5563;">
+                            If you have any billing or order questions, contact us at
+                            <a href="mailto:{{support_email}}">{{support_email}}</a>
+                            quoting <strong>{{order_number}}</strong>.
+                        </p>
 
-                    <p>
-                        Thank you,<br>
-                        <strong>{{company_name}}</strong><br>
-                        {{company_address}}
-                    </p>
+                        <p style="margin-top:20px;">
+                            Thank you,<br>
+                            <strong>{{company_name}}</strong><br>
+                            {{company_address}}
+                        </p>
+                    </div>
                 ',
                 'is_active' => true,
             ],
@@ -73,28 +104,32 @@ class EmailTemplateSeeder extends Seeder
              * CART ABANDONMENT
              * ========================================= */
             [
-                'key'   => 'cart_abandonment',
-                'name'  => 'Cart Abandonment',
-                'subject' => 'You left something in your cart 🛒',
+                'key' => 'cart_abandonment',
+                'name' => 'Cart Abandonment',
+                'subject' => 'You left custom blinds in your {{company_name}} cart',
                 'body' => '
-                    <p>Hello {{customer_name}},</p>
+                    <div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;color:#111827;line-height:1.6;">
+                        <h2 style="margin:0 0 12px;font-size:20px;">Your cart is waiting</h2>
+                        <p>Hello {{customer_name}},</p>
+                        <p>We saved the made-to-measure items you configured in your <strong>{{company_name}}</strong> cart so you don&rsquo;t have to re-enter your measurements:</p>
 
-                    <p>We noticed that you left some items in your cart.</p>
+                        {{cart_items_html}}
 
-                    <p>Complete your purchase before they’re gone!</p>
+                        <p style="margin:20px 0;">
+                            <a href="{{cart_link}}" style="display:inline-block;padding:12px 20px;background:#111827;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold;">
+                                Return to Your Cart
+                            </a>
+                        </p>
 
-                    <p>
-                        <a href="{{cart_link}}" style="padding:10px 15px;background:#000;color:#fff;text-decoration:none;">
-                            Return to Cart
-                        </a>
-                    </p>
+                        <p style="font-size:13px;color:#4b5563;">
+                            Need advice on measurements or fabrics? Email us at <a href="mailto:{{support_email}}">{{support_email}}</a>.
+                        </p>
 
-                    <br>
-
-                    <p>
-                        <strong>{{company_name}}</strong><br>
-                        {{company_address}}
-                    </p>
+                        <p style="margin-top:20px;">
+                            <strong>{{company_name}}</strong><br>
+                            {{company_address}}
+                        </p>
+                    </div>
                 ',
                 'is_active' => true,
             ],
@@ -103,23 +138,33 @@ class EmailTemplateSeeder extends Seeder
              * CHECKOUT REMINDER
              * ========================================= */
             [
-                'key'   => 'checkout_reminder',
-                'name'  => 'Checkout Reminder',
-                'subject' => 'Complete your checkout for order #{{order_id}}',
+                'key' => 'checkout_reminder',
+                'name' => 'Checkout Reminder',
+                'subject' => 'Complete your checkout for Order {{order_number}} | {{company_name}}',
                 'body' => '
-                    <p>Hello {{customer_name}},</p>
+                    <div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;color:#111827;line-height:1.6;">
+                        <h2 style="margin:0 0 12px;font-size:20px;">Complete Your Order {{order_number}}</h2>
+                        <p>Hello {{customer_name}},</p>
+                        <p>Your checkout for order <strong>{{order_number}}</strong> ({{order_total_formatted}}) is still pending payment.</p>
 
-                    <p>Your checkout is still pending for order
-                    <strong>#{{order_id}}</strong>.</p>
+                        {{order_summary}}
 
-                    <p>Please complete your payment to proceed.</p>
+                        <p style="margin:20px 0;">
+                            <a href="{{track_url}}" style="display:inline-block;padding:12px 20px;background:#111827;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold;">
+                                View Order Status
+                            </a>
+                        </p>
 
-                    <br>
+                        <p style="font-size:13px;color:#4b5563;">
+                            Questions? Contact <a href="mailto:{{support_email}}">{{support_email}}</a> quoting <strong>{{order_number}}</strong>.
+                        </p>
 
-                    <p>
-                        Thanks,<br>
-                        <strong>{{company_name}}</strong>
-                    </p>
+                        <p style="margin-top:20px;">
+                            Thanks,<br>
+                            <strong>{{company_name}}</strong><br>
+                            {{company_address}}
+                        </p>
+                    </div>
                 ',
                 'is_active' => true,
             ],
@@ -128,23 +173,30 @@ class EmailTemplateSeeder extends Seeder
              * FRAUD / VERIFICATION
              * ========================================= */
             [
-                'key'   => 'fraud_verification',
-                'name'  => 'Fraud / Verification',
-                'subject' => 'Action required: Verify your order #{{order_id}}',
+                'key' => 'fraud_verification',
+                'name' => 'Fraud / Verification',
+                'subject' => 'Action Required: Verify Your Order {{order_number}} | {{company_name}}',
                 'body' => '
-                    <p>Hello {{customer_name}},</p>
+                    <div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;color:#111827;line-height:1.6;">
+                        <h2 style="margin:0 0 12px;font-size:20px;">Verification Needed for Order {{order_number}}</h2>
+                        <p>Hello {{customer_name}},</p>
+                        <p>We need quick additional verification before we can release order <strong>{{order_number}}</strong> (placed {{order_date}}) into production.</p>
 
-                    <p>We need additional verification to process your order
-                    <strong>#{{order_id}}</strong>.</p>
+                        {{order_summary}}
 
-                    <p>Please contact our support team as soon as possible.</p>
+                        <p>Please reply to this email or contact our support team at <a href="mailto:{{support_email}}">{{support_email}}</a> quoting <strong>{{order_number}}</strong>.</p>
 
-                    <br>
+                        <p style="margin:20px 0;">
+                            <a href="{{track_url}}" style="display:inline-block;padding:12px 20px;background:#111827;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold;">
+                                View Order Status
+                            </a>
+                        </p>
 
-                    <p>
-                        Support Email: {{support_email}}<br>
-                        <strong>{{company_name}}</strong>
-                    </p>
+                        <p style="margin-top:20px;">
+                            <strong>{{company_name}}</strong><br>
+                            {{company_address}}
+                        </p>
+                    </div>
                 ',
                 'is_active' => true,
             ],
@@ -153,30 +205,43 @@ class EmailTemplateSeeder extends Seeder
              * ORDER CANCELLATION
              * ========================================= */
             [
-                'key'   => 'order_cancellation',
-                'name'  => 'Order Cancellation',
-                'subject' => 'Your order #{{order_id}} has been cancelled',
+                'key' => 'order_cancellation',
+                'name' => 'Order Cancellation',
+                'subject' => 'Order Cancelled: {{order_number}} | {{company_name}}',
                 'body' => '
-                    <p>Hello {{customer_name}},</p>
+                    <div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;color:#111827;line-height:1.6;">
+                        <h2 style="margin:0 0 12px;font-size:20px;">Order {{order_number}} Has Been Cancelled</h2>
+                        <p>Hello {{customer_name}},</p>
+                        <p>This confirms that your order <strong>{{order_number}}</strong> (placed {{order_date}}) has been cancelled.</p>
 
-                    <p>We regret to inform you that your order
-                    <strong>#{{order_id}}</strong> has been cancelled.</p>
+                        {{order_summary}}
 
-                    <p>If you believe this is a mistake, please contact us.</p>
+                        <p style="margin:20px 0;">
+                            <a href="{{track_url}}" style="display:inline-block;padding:12px 20px;background:#111827;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold;">
+                                View Order Details
+                            </a>
+                        </p>
 
-                    <br>
+                        <p style="font-size:13px;color:#4b5563;">
+                            If you believe this was in error or need help placing a new order, contact us at
+                            <a href="mailto:{{support_email}}">{{support_email}}</a> quoting <strong>{{order_number}}</strong>.
+                        </p>
 
-                    <p>
-                        Regards,<br>
-                        <strong>{{company_name}}</strong><br>
-                        {{company_address}}
-                    </p>
+                        <p style="margin-top:20px;">
+                            Regards,<br>
+                            <strong>{{company_name}}</strong><br>
+                            {{company_address}}
+                        </p>
+                    </div>
                 ',
                 'is_active' => true,
             ],
         ];
+    }
 
-        foreach ($templates as $template) {
+    public function run(): void
+    {
+        foreach (self::definitions() as $template) {
             EmailTemplate::updateOrCreate(
                 ['key' => $template['key']],
                 $template

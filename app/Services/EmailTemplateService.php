@@ -16,10 +16,12 @@ class EmailTemplateService
             return null;
         }
 
-        // Global variables (company + socials)
+        // Global variables (company + socials + support)
         $globals = [
-            'company_name'    => Setting::get('company_name'),
-            'company_address' => Setting::get('company_address'),
+            'company_name'    => Setting::get('company_name') ?: 'Blinds Market',
+            'company_address' => Setting::get('company_address') ?: 'London, UK',
+            'support_email'   => site_settings()?->contact_email ?: (string) config('mail.from.address', 'info@blindsmarket.co.uk'),
+            'support_phone'   => site_settings()?->contact_phone ?: '',
             'facebook'        => Setting::get('facebook_url'),
             'instagram'       => Setting::get('instagram_url'),
         ];

@@ -10,12 +10,15 @@ use App\Models\Cart;
 use App\Models\CartSession;
 use App\Models\Category;
 use App\Models\EmailTemplate;
+use App\Models\Order;
 use App\Models\PrioritySetting;
 use App\Models\Product;
 use App\Models\User;
+use Database\Seeders\EmailTemplateSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Tests\Concerns\CreatesCheckoutSchema;
 use Tests\TestCase;
 
@@ -113,9 +116,19 @@ class EmailSetupAndCheckoutMailTest extends TestCase
             $messages->all()
         );
 
-        $this->assertContains('Payment received for order #1', $subjects);
-        $this->assertContains('Your order #1 has been confirmed', $subjects);
+        $this->assertContains('Payment Receipt for ORD-1 (£114.00) | Blinds Market', $subjects);
+        $this->assertContains('Order Confirmed: ORD-1 | Blinds Market', $subjects);
         $this->assertNotContains('Dynamic Email', $subjects);
+
+        $bodies = array_map(
+            fn ($item): string => (string) $item->getOriginalMessage()->getHtmlBody(),
+            $messages->all()
+        );
+        $orderEmailBody = implode("\n", $bodies);
+        $this->assertStringContainsString('ORD-1', $orderEmailBody);
+        $this->assertStringContainsString('Alabaster White', $orderEmailBody);
+        $this->assertStringContainsString('10 Downing Street', $orderEmailBody);
+        $this->assertStringContainsString('/track/order/1', $orderEmailBody);
     }
 
     public function test_logged_in_user_receives_confirmation_emails_even_if_email_field_is_empty(): void
@@ -251,6 +264,116 @@ class EmailSetupAndCheckoutMailTest extends TestCase
 
         $this->assertCount(1, $transport->messages());
         $this->assertTrue((bool) $session->fresh()->abandoned_mail_sent);
+    }
+
+    public function test_seeded_checkout_emails_include_detailed_order_summary_and_working_tracking_links(): void
+    {
+        Storage::fake('public');
+        $this->setUpLayoutSchema();
+        $this->seed(EmailTemplateSeeder::class);
+
+        $transport = Mail::mailer('array')->getSymfonyTransport();
+        $transport->flush();
+
+        $sessionId = 'seeded-rich-email-session';
+        Cart::create([
+            'user_id' => null,
+            'session_id' => $sessionId,
+            'product_id' => $this->product->id,
+            'quantity' => 2,
+            'custom_price' => 120.00,
+            'custom_attributes' => [
+                'Width' => 120,
+                'Height' => 150,
+                'Unit' => 'cm',
+                'Installation Method' => 'recess',
+                'Selected Options' => [
+                    'Control Side' => ['value' => 'Right'],
+                ],
+            ],
+        ]);
+
+        $this->postJson(route('checkout.process'), [
+            'first_name' => 'Sam',
+            'last_name' => 'Sharma',
+            'country' => 'GB',
+            'address' => '221B Baker Street',
+            'city' => 'London',
+            'zipcode' => 'NW1 6XE',
+            'email' => 'sam@example.com',
+            'payment_intent_id' => 'pi_rich_120',
+            'session_id' => $sessionId,
+        ])->assertOk();
+
+        $order = Order::firstOrFail();
+        $messages = $transport->messages();
+        $this->assertCount(3, $messages);
+
+        $paymentMessage = $messages[1]->getOriginalMessage();
+        $orderMessage = $messages[2]->getOriginalMessage();
+
+        $this->assertStringContainsString($order->order_number, (string) $paymentMessage->getSubject());
+        $this->assertStringContainsString($order->order_number, (string) $orderMessage->getSubject());
+
+        foreach ([(string) $paymentMessage->getHtmlBody(), (string) $orderMessage->getHtmlBody()] as $body) {
+            $this->assertStringContainsString($order->order_number, $body);
+            $this->assertStringContainsString('Alabaster White', $body);
+            $this->assertStringContainsString('Width: 120', $body);
+            $this->assertStringContainsString('Control Side: Right', $body);
+            $this->assertStringContainsString('221B Baker Street', $body);
+            $this->assertStringContainsString('/track/order/' . $order->id, $body);
+            $this->assertStringContainsString('/account/orders/' . $order->id, $body);
+        }
+
+        // Signed tracking URL works directly without requiring login; unsigned is rejected.
+        $signedUrl = URL::signedRoute('track.order', ['order' => $order->id]);
+        $this->get($signedUrl)
+            ->assertOk()
+            ->assertSee($order->order_number)
+            ->assertSee('Alabaster White')
+            ->assertSee('221B Baker Street');
+
+        $this->get(route('track.order', ['order' => $order->id]))->assertStatus(403);
+
+        // Manual /track lookup succeeds with matching order number + email and rejects wrong email.
+        $this->post(route('track'), [
+            'order_number' => $order->order_number,
+            'email' => 'sam@example.com',
+        ])->assertOk()->assertSee($order->order_number)->assertSee('Alabaster White');
+
+        $this->post(route('track'), [
+            'order_number' => $order->order_number,
+            'email' => 'wrong@example.com',
+        ])->assertOk()->assertSee('We could not find an order matching');
+    }
+
+    public function test_upgrade_migration_replaces_legacy_vague_templates_and_keeps_custom_ones(): void
+    {
+        EmailTemplate::create([
+            'key' => 'order_confirmation',
+            'name' => 'Order Confirmation',
+            'subject' => 'Your order #{{order_id}} has been confirmed',
+            'body' => '<p>Your order #{{order_id}} has been successfully placed.</p>',
+            'is_active' => true,
+        ]);
+
+        EmailTemplate::create([
+            'key' => 'payment_confirmation',
+            'name' => 'Payment Confirmation',
+            'subject' => 'Custom Payment {{order_number}}',
+            'body' => '<p>Custom body {{order_summary}} <a href="{{track_url}}">Track</a></p>',
+            'is_active' => true,
+        ]);
+
+        $migration = require database_path('migrations/2026_12_10_000001_upgrade_default_email_templates.php');
+        $migration->up();
+
+        $upgradedOrder = EmailTemplate::where('key', 'order_confirmation')->firstOrFail();
+        $this->assertStringContainsString('{{order_summary}}', $upgradedOrder->body);
+        $this->assertStringContainsString('{{track_url}}', $upgradedOrder->body);
+
+        $customPayment = EmailTemplate::where('key', 'payment_confirmation')->firstOrFail();
+        $this->assertSame('Custom Payment {{order_number}}', $customPayment->subject);
     }
 
     public function test_mail_check_command_verifies_templates_and_mailables(): void

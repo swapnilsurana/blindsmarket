@@ -19,7 +19,9 @@ use App\Models\OptionValue;
 use App\Models\Page;
 use App\Models\HomeSection;
 use App\Models\Offer;
+use App\Models\Order;
 use App\Services\CartService;
+use App\Services\OrderEmailContextService;
 
 class PageController extends Controller
 {
@@ -729,13 +731,71 @@ if (in_array($sort, ['price_low_high', 'price_high_low'])) {
     }
 
     /**
-     * Display the track order page.
+     * Display the track order page and resolve an order when order_number + email match.
      *
      * @return \Illuminate\View\View
      */
-    public function track()
+    public function track(Request $request)
     {
-        return view('pages.track');
+        $trackedOrder = null;
+        $trackError = null;
+
+        $orderInput = trim((string) $request->input('order_number', ''));
+        $emailInput = strtolower(trim((string) $request->input('email', '')));
+
+        if ($orderInput !== '' || $emailInput !== '') {
+            if ($orderInput === '' || $emailInput === '') {
+                $trackError = 'Please enter both your order number and the email address used at checkout.';
+            } else {
+                $normalizedNumeric = preg_replace('/^ORD-/i', '', $orderInput);
+
+                $order = Order::with(['items.product.category', 'customerAddress', 'user', 'decoraAcknowledgements'])
+                    ->where(function ($query) use ($orderInput, $normalizedNumeric) {
+                        $query->where('order_number', $orderInput);
+                        if ($normalizedNumeric !== '' && ctype_digit($normalizedNumeric)) {
+                            $query->orWhere('id', (int) $normalizedNumeric);
+                        }
+                    })
+                    ->first();
+
+                $matchesEmail = $order && (
+                    strtolower(trim((string) ($order->customerAddress?->email ?? ''))) === $emailInput
+                    || strtolower(trim((string) ($order->user?->email ?? ''))) === $emailInput
+                );
+
+                if ($matchesEmail) {
+                    $trackedOrder = $order;
+                } else {
+                    $trackError = 'We could not find an order matching that order number and email address.';
+                }
+            }
+        }
+
+        return view('pages.track', [
+            'trackedOrder' => $trackedOrder,
+            'trackError' => $trackError,
+            'prefillOrderNumber' => $orderInput,
+            'prefillEmail' => $request->input('email', ''),
+            'humanStatus' => $trackedOrder ? OrderEmailContextService::humanOrderStatus($trackedOrder) : null,
+        ]);
+    }
+
+    /**
+     * Display an order tracking view from a signed email link.
+     *
+     * @return \Illuminate\View\View
+     */
+    public function trackOrder(Order $order)
+    {
+        $order->loadMissing(['items.product.category', 'customerAddress', 'user', 'decoraAcknowledgements']);
+
+        return view('pages.track', [
+            'trackedOrder' => $order,
+            'trackError' => null,
+            'prefillOrderNumber' => $order->order_number,
+            'prefillEmail' => $order->customerAddress?->email ?? $order->user?->email ?? '',
+            'humanStatus' => OrderEmailContextService::humanOrderStatus($order),
+        ]);
     }
 
     /**

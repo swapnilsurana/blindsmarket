@@ -11,6 +11,7 @@ use App\Http\Controllers\SearchController;
 
 use Illuminate\Support\Facades\Artisan;
 use App\Services\EmailTemplateService;
+use App\Services\OrderEmailContextService;
 use App\Mail\DynamicEmail;
 use App\Http\Controllers\CartRecoveryController;
 use App\Http\Controllers\PriorityController;
@@ -23,9 +24,19 @@ Route::get('/test-email', function () {
 
     $template = EmailTemplateService::render('payment_confirmation', [
         'order_id' => $order->id,
+        'order_number' => 'ORD-1234',
+        'order_reference' => 'ORD-1234',
+        'order_date' => now()->format('d M Y, H:i'),
+        'order_total' => '149.00',
+        'order_total_formatted' => '£149.00',
+        'payment_method' => 'Card',
+        'payment_reference' => 'pi_test_1234',
+        'order_summary' => '<p><strong>Order:</strong> ORD-1234 &mdash; Sample Roller Blind (120cm x 150cm) &mdash; £149.00</p>',
+        'order_url' => route('user.orders'),
+        'track_url' => route('track'),
         'customer_name' => 'Test User',
-        'company_name' => "Blinds Market",
-        'company_address'=> "London, UK"
+        'company_name' => 'Blinds Market',
+        'company_address' => 'London, UK',
     ]);
 
     if ($template) {
@@ -55,7 +66,11 @@ Route::get('/product/{id}', [PageController::class, 'product_detial'])->name('pr
 Route::get('/category/{id}', [PageController::class, 'category'])->name('category.detail');
 Route::get('/thank-you', [PageController::class, 'thank-you'])->name('thank-you');
 Route::get('/wishlist', [PageController::class, 'wishlist'])->name('wishlist');
-Route::get('/track', [PageController::class, 'track'])->name('track');
+Route::match(['get', 'post'], '/track', [PageController::class, 'track'])->name('track');
+Route::get('/track/order/{order}', [PageController::class, 'trackOrder'])
+    ->middleware('signed')
+    ->name('track.order');
+Route::middleware('guest')->get('/login', [AuthController::class, 'showLoginForm'])->name('login.form');
 Route::get('/filter', [PageController::class, 'filter'])->name('products.filter');
 Route::get('/products', [PageController::class, 'products'])->name('products');
 Route::post('/get-price', [PageController::class, 'getPrice'])->name('get.price');
