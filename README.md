@@ -76,6 +76,8 @@ chmod -R 775 /home/blindsmarketco/public_html/stage/storage /home/blindsmarketco
 After pushing changes from local to Git, SSH into the production directory on the GoDaddy VPS and run:
 
 ```bash
+git pull origin staging
+
 php artisan down
 git pull origin main
 mkdir -p storage/framework/views storage/framework/cache/data storage/framework/sessions storage/logs bootstrap/cache
