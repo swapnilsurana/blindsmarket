@@ -120,15 +120,16 @@
                     </div>
 
                     <div class="box-ip-contact contact_inform_check">
-                        @if(!auth()->check())
                         <div class="title">
                             <div class="text-lg fw-medium">Contact Information</div><br>
-                            <a href="#login" data-bs-toggle="offcanvas" class="text-sm link">Email</a>
+                            @if(!auth()->check())
+                                <a href="#login" data-bs-toggle="offcanvas" class="text-sm link">Log in</a>
+                            @endif
                         </div>
-                    @endif
 
                         <fieldset class="tf-field style-2 style-3">
-                            <input class="form-control" id="email" placeholder="Email" type="text"  name="email">
+                            <label for="email">Email (for order confirmation)</label>
+                            <input class="form-control" id="email" placeholder="Email" type="email" name="email" autocomplete="email" value="{{ old('email', auth()->user()->email ?? '') }}" required>
                         </fieldset>
 
                     </div>

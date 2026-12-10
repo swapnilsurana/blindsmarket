@@ -21,4 +21,4 @@
 {{ config('app.name') }} Team</p>
 
 <p>Need assistance?<br/>
-Contact our Customer Care team at {{ site_settings()->contact_email }} or {{ site_settings()->contact_phone }} for any order changes, questions, or support.</p>
+Contact our Customer Care team at {{ site_settings()?->contact_email ?: config('mail.from.address') }}@if(site_settings()?->contact_phone) or {{ site_settings()->contact_phone }}@endif for any order changes, questions, or support.</p>

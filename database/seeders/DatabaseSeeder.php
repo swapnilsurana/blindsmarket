@@ -28,11 +28,12 @@ class DatabaseSeeder extends Seeder
             AdminUserSeeder::class,
         ]);
 
-        // Seed brands, categories, and products for navigation
+        // Seed brands, categories, products, and email templates
         $this->call([
             BrandsTableSeeder::class,
             CategoriesTableSeeder::class,
             ProductsTableSeeder::class,
+            EmailTemplateSeeder::class,
         ]);
     }
 }

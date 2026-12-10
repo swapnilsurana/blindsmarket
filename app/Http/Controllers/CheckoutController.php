@@ -591,44 +591,92 @@ $currency = match ($country) {
             } catch (Throwable $e) {
                 Log::error('Failed to send welcome email after checkout.', [
                     'order_id' => $order->id,
+                    'email' => $welcomeEmailPayload['user']->email,
                     'error' => $e->getMessage(),
                 ]);
             }
         }
 
-        if (!$request->filled('email')) {
+        $recipientEmail = $request->filled('email')
+            ? trim((string) $request->email)
+            : ($order->user?->email ?? $order->customerAddress?->email ?? auth()->user()?->email);
+
+        if (empty($recipientEmail)) {
             return;
         }
 
+        $templateData = [
+            'order_id' => $order->id,
+            'order_number' => $order->order_number,
+            'order_total' => number_format((float) $order->grand_total, 2),
+            'customer_name' => $customerName !== '' ? $customerName : 'Customer',
+            'company_name' => 'Blinds Market',
+            'company_address' => 'London, UK',
+            'support_email' => site_settings()?->contact_email ?: config('mail.from.address'),
+        ];
+
+        $this->sendTemplateOrFallbackEmail(
+            recipientEmail: $recipientEmail,
+            templateKey: 'payment_confirmation',
+            templateData: $templateData,
+            fallbackSubject: "Payment received for order #{$order->id}",
+            fallbackBody: sprintf(
+                '<p>Hello %s,</p><p>We have successfully received your payment of &pound;%s for order <strong>#%s</strong> (%s).</p><p>Your order is now being processed.</p><p>Regards,<br><strong>Blinds Market</strong></p>',
+                e($templateData['customer_name']),
+                e($templateData['order_total']),
+                e((string) $order->id),
+                e((string) $order->order_number)
+            ),
+            orderId: $order->id
+        );
+
+        $this->sendTemplateOrFallbackEmail(
+            recipientEmail: $recipientEmail,
+            templateKey: 'order_confirmation',
+            templateData: $templateData,
+            fallbackSubject: "Your order #{$order->id} has been confirmed",
+            fallbackBody: sprintf(
+                '<p>Hello %s,</p><p>Thank you for shopping with <strong>Blinds Market</strong>.</p><p>Your order <strong>#%s</strong> (%s) for &pound;%s has been successfully placed.</p><p>Regards,<br><strong>Blinds Market</strong></p>',
+                e($templateData['customer_name']),
+                e((string) $order->id),
+                e((string) $order->order_number),
+                e($templateData['order_total'])
+            ),
+            orderId: $order->id
+        );
+    }
+
+    private function sendTemplateOrFallbackEmail(
+        string $recipientEmail,
+        string $templateKey,
+        array $templateData,
+        string $fallbackSubject,
+        string $fallbackBody,
+        int $orderId
+    ): void {
+        $rendered = EmailTemplateService::render($templateKey, $templateData);
+
+        if (!$rendered) {
+            Log::warning('Email template missing or inactive; sending fallback checkout email.', [
+                'template_key' => $templateKey,
+                'order_id' => $orderId,
+            ]);
+
+            $rendered = [
+                'subject' => $fallbackSubject,
+                'body' => $fallbackBody,
+            ];
+        }
+
         try {
-            $paymentTemplate = EmailTemplateService::render('payment_confirmation', [
-                'order_id' => $order->id,
-                'customer_name' => $customerName,
-                'company_name' => 'Blinds Market',
-                'company_address' => 'London, UK',
-            ]);
-
-            if ($paymentTemplate) {
-                Mail::to($request->email)->send(
-                    new DynamicEmail($paymentTemplate['subject'], $paymentTemplate['body'])
-                );
-            }
-
-            $orderTemplate = EmailTemplateService::render('order_confirmation', [
-                'order_id' => $order->id,
-                'customer_name' => $customerName,
-                'company_name' => 'Blinds Market',
-                'company_address' => 'London, UK',
-            ]);
-
-            if ($orderTemplate) {
-                Mail::to($request->email)->send(
-                    new DynamicEmail($orderTemplate['subject'], $orderTemplate['body'])
-                );
-            }
+            Mail::to($recipientEmail)->send(
+                new DynamicEmail($rendered['subject'], $rendered['body'])
+            );
         } catch (Throwable $e) {
             Log::error('Failed to send checkout confirmation email.', [
-                'order_id' => $order->id,
+                'template_key' => $templateKey,
+                'order_id' => $orderId,
+                'email' => $recipientEmail,
                 'error' => $e->getMessage(),
             ]);
         }

@@ -92,10 +92,15 @@ php artisan up
 > - Do **not** run `php artisan route:cache` until the duplicate `cart` / `cart.add` route names in `routes/web.php` are deduplicated; `optimize:clear` clears stale route caches so Laravel loads `routes/web.php` directly.
 > - If running commands as `root` while the web server uses another user (e.g. `www-data`, `apache`, or a cPanel user), ensure `storage/` and `bootstrap/cache/` remain writable by that user.
 
-### Required `.env` Keys (Stripe, Queue & Decora SFTP)
+### Required `.env` Keys (Mail/Resend, Stripe, Queue & Decora SFTP)
 
 ```dotenv
 QUEUE_CONNECTION=database
+
+MAIL_MAILER=resend
+RESEND_KEY=re_...
+MAIL_FROM_ADDRESS=info@blindsmarket.co.uk
+MAIL_FROM_NAME="Blinds Market"
 
 STRIPE_KEY=pk_...
 STRIPE_SECRET=sk_...

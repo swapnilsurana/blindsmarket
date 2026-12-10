@@ -21,20 +21,13 @@ class DynamicEmail extends Mailable
         public string $body
     ) {}
 
-    public function build()
-    {
-        return $this->subject($this->subjectLine)
-            ->html($this->body);
-    }
-
-
     /**
      * Get the message envelope.
      */
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Dynamic Email',
+            subject: $this->subjectLine,
         );
     }
 
@@ -44,7 +37,7 @@ class DynamicEmail extends Mailable
     public function content(): Content
     {
         return new Content(
-            view: 'view.name',
+            htmlString: $this->body,
         );
     }
 

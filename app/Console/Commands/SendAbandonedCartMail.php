@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use App\Models\CartSession;
 use App\Models\Cart;
@@ -20,10 +21,13 @@ class SendAbandonedCartMail extends Command
         $this->info('Abandoned cart cron started...');
 
         // Get template from DB
-        $template = EmailTemplate::where('key', 'cart_abandonment')->first();
+        $template = EmailTemplate::where('key', 'cart_abandonment')
+            ->where('is_active', 1)
+            ->first();
 
 
         if (!$template) {
+            Log::warning('Cart abandonment email template missing or inactive.');
             $this->error('Cart abandonment template not found.');
             return;
         }
@@ -73,7 +77,7 @@ class SendAbandonedCartMail extends Command
 					$customer_name,
                     $cartLink,
                     config('app.name'),
-                    config('app.address') ?? 'London UK',
+                    config('app.address') ?? 'London, UK',
                 ],
                 $template->body
             );
@@ -90,6 +94,10 @@ class SendAbandonedCartMail extends Command
                 $this->info('Mail sent to: ' . $cartSession->email);
 
             } catch (\Exception $e) {
+                Log::error('Failed to send abandoned cart email.', [
+                    'email' => $cartSession->email,
+                    'error' => $e->getMessage(),
+                ]);
 
                 $this->error('Failed for: ' . $cartSession->email);
                 $this->error($e->getMessage());

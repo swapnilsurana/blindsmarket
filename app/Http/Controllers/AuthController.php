@@ -11,7 +11,9 @@ use App\Models\Offer;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Password;
 use App\Mail\WelcomeNewUserMail;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Throwable;
 
 
 class AuthController extends Controller
@@ -118,12 +120,20 @@ class AuthController extends Controller
             'is_admin' => false,
         ]);
 		$offer = Offer::where('slug','joining-offer')->first();
-		$offerName = $offer->title;
+		$offerName = $offer?->title ?? '';
 		$offerCode = "No Code Required, Offer will be auto applied";
 
-		Mail::to($user->email)->send(
-			new WelcomeNewUserMail($user, $plainPassword, $offerName, $offerCode)
-		);
+		try {
+			Mail::to($user->email)->send(
+				new WelcomeNewUserMail($user, $plainPassword, $offerName, $offerCode)
+			);
+		} catch (Throwable $e) {
+			Log::error('Failed to send welcome email after registration.', [
+				'user_id' => $user->id,
+				'email' => $user->email,
+				'error' => $e->getMessage(),
+			]);
+		}
 
         Auth::login($user);
 		

@@ -18,6 +18,7 @@
         "malzariey/filament-lexical-editor": "^2.0",
         "naturalgroove/laravel-filament-rich-editor-source-ai": "^1.0",
         "rawilk/filament-quill": "^1.0",
+        "resend/resend-php": "^1.20",
         "schmeits/filament-4-phosphor-icons": "^1.0",
         "spatie/laravel-cookie-consent": "^3.3",
         "stripe/stripe-php": "^19.0"

@@ -26,6 +26,7 @@ class CreateCoupon extends CreateRecord
 
 
         User::where('is_admin', 0)
+            ->whereNotNull('email')
             ->chunk(100, function ($users) use ($coupon) {
                 foreach ($users as $user) {
                     Mail::to($user->email)
